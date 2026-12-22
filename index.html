@@ -38,7 +38,12 @@
     font: 1rem/1.5 system-ui, sans-serif;
   }
   main { max-width: 60rem; margin: 0 auto; }
-  h1 { margin: 0 0 1.5rem; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
+  html[lang="fr"] [lang="en"], html[lang="en"] [lang="fr"] { display: none; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+  #lang { flex: none; }
+  #lang b { font-weight: 400; }
+  html[lang="fr"] #lang .fr, html[lang="en"] #lang .en { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+  h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
   h2 { margin: 0 0 .75rem; font-size: 1rem; }
   label { display: block; margin-bottom: .4rem; font-weight: 600; }
   textarea {
@@ -188,30 +193,36 @@
 </head>
 <body>
 <main>
-  <h1>Solveur de programmes linéaires</h1>
+  <header>
+    <h1><span lang="fr">Solveur de programmes linéaires</span><span lang="en">Linear programming solver</span></h1>
+    <button type="button" id="lang" class="secondary small"><b class="fr">FR</b> / <b class="en">EN</b></button>
+  </header>
 
   <form id="form">
     <div class="field-head">
-      <label for="model">Programme linéaire</label>
+      <label for="model"><span lang="fr">Programme linéaire</span><span lang="en">Linear program</span></label>
       <div class="examples">
         <button type="button" data-example="wyndor" class="secondary small">Wyndor Glass</button>
-        <button type="button" data-example="farmer" class="secondary small">Fermier</button>
-        <button type="button" data-example="two" class="secondary small">Deux variables entières</button>
-        <button type="button" data-example="knapsack" class="secondary small">Sac à dos</button>
+        <button type="button" data-example="farmer" class="secondary small"><span lang="fr">Fermier</span><span lang="en">Farmer</span></button>
+        <button type="button" data-example="two" class="secondary small"><span lang="fr">Deux variables entières</span><span lang="en">Two integer variables</span></button>
+        <button type="button" data-example="knapsack" class="secondary small"><span lang="fr">Sac à dos</span><span lang="en">Knapsack</span></button>
         <button type="button" data-example="tsp" class="secondary small">TSP</button>
       </div>
     </div>
     <textarea id="model" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-describedby="help"></textarea>
     <p class="help" id="help">
-      Une contrainte par ligne, ou séparées par des virgules, avec <code>&lt;=</code>, <code>&gt;=</code> ou <code>=</code>.
+      <span lang="fr">Une contrainte par ligne, ou séparées par des virgules, avec <code>&lt;=</code>, <code>&gt;=</code> ou <code>=</code>.
       Décimales avec un point (<code>1.5</code>). Sans <code>x &gt;= 0</code>, une variable peut être négative.
-      Pour des nombres entiers, ajoutez <code>x1, x2 entier</code> ou <code>x1 binaire</code> (0 ou 1).
+      Pour des nombres entiers, ajoutez <code>x1, x2 entier</code> ou <code>x1 binaire</code> (0 ou 1).</span>
+      <span lang="en">One constraint per line, or separated by commas, with <code>&lt;=</code>, <code>&gt;=</code> or <code>=</code>.
+      Decimals with a point (<code>1.5</code>). Without <code>x &gt;= 0</code>, a variable can be negative.
+      For whole numbers, add <code>x1, x2 integer</code> or <code>x1 binary</code> (0 or 1).</span>
     </p>
     <div class="actions">
-      <button type="submit">Résoudre</button>
-      <button type="button" id="open" class="secondary">Ouvrir</button>
-      <button type="button" id="save" class="secondary">Sauvegarder</button>
-      <label class="check"><input type="checkbox" id="want-sensitivity" autocomplete="off"> Rapport de sensibilité</label>
+      <button type="submit"><span lang="fr">Résoudre</span><span lang="en">Solve</span></button>
+      <button type="button" id="open" class="secondary"><span lang="fr">Ouvrir</span><span lang="en">Open</span></button>
+      <button type="button" id="save" class="secondary"><span lang="fr">Sauvegarder</span><span lang="en">Save</span></button>
+      <label class="check"><input type="checkbox" id="want-sensitivity" autocomplete="off"> <span lang="fr">Rapport de sensibilité</span><span lang="en">Sensitivity report</span></label>
       <input type="file" id="file" accept=".txt,text/plain" aria-label="Fichier du modèle" hidden>
     </div>
   </form>
@@ -222,6 +233,16 @@
   <section id="tree" aria-labelledby="tree-title" hidden></section>
 </main>
 
+<script>
+  // Langue : choix déjà fait par l'usager, sinon la première langue du navigateur qui est offerte.
+  let lang = (() => {
+    let saved = null;
+    try { saved = localStorage.getItem("langue"); } catch { /* stockage bloqué */ }
+    const wanted = [saved, ...(navigator.languages || [navigator.language])];
+    return wanted.map((l) => String(l).toLowerCase().split("-")[0]).find((l) => l === "fr" || l === "en") || "en";
+  })();
+  const tr = (fr, en) => (lang === "en" ? en : fr);
+</script>
 <script>
 // Analyse et résolution de programmes linéaires, continus ou en nombres entiers (aucune dépendance).
 // - Modèle continu : simplexe en fractions exactes, avec analyse de sensibilité.
@@ -270,7 +291,7 @@
       this.line = line;
     }
   }
-  const nonLinear = (why) => new ModelError(`Le problème n'est pas linéaire : ${why}`);
+  const nonLinear = (why) => new ModelError(tr(`Le problème n'est pas linéaire : ${why}`, `The problem is not linear: ${why}`));
 
   // ---------- Expressions linéaires ----------
   // Une expression est { c: constante, v: Map(nom -> coefficient) }.
@@ -298,9 +319,9 @@
       const m = TOKEN.exec(text);
       if (!m) {
         const ch = String.fromCodePoint(text.codePointAt(at));
-        if (ch === "|") throw nonLinear("la valeur absolue |…| n'est pas permise.");
-        if (ch === "√") throw nonLinear("la racine carrée n'est pas permise.");
-        throw new ModelError(`caractère inattendu « ${ch} ».`);
+        if (ch === "|") throw nonLinear(tr("la valeur absolue |…| n'est pas permise.", "absolute value |…| is not allowed."));
+        if (ch === "√") throw nonLinear(tr("la racine carrée n'est pas permise.", "square roots are not allowed."));
+        throw new ModelError(tr(`caractère inattendu « ${ch} ».`, `unexpected character “${ch}”.`));
       }
       if (m[1]) out.push({ t: "num", s: m[1] });
       else if (m[2]) out.push({ t: "id", s: m[2] });
@@ -327,7 +348,7 @@
     function multiply(a, b) {
       if (!isConst(a) && !isConst(b)) {
         const x = [...a.v.keys()][0], y = [...b.v.keys()][0];
-        throw nonLinear(`produit de variables (${x} × ${y}).`);
+        throw nonLinear(tr(`produit de variables (${x} × ${y}).`, `product of variables (${x} × ${y}).`));
       }
       return isConst(a) ? scale(b, a.c) : scale(a, b.c);
     }
@@ -342,13 +363,13 @@
         } else if (t === "/") {
           i++;
           const r = unary();
-          if (!isConst(r)) throw nonLinear(`division par une variable (${[...r.v.keys()][0]}).`);
-          if (!r.c.sign()) throw new ModelError("division par zéro.");
+          if (!isConst(r)) throw nonLinear(tr(`division par une variable (${[...r.v.keys()][0]}).`, `division by a variable (${[...r.v.keys()][0]}).`));
+          if (!r.c.sign()) throw new ModelError(tr("division par zéro.", "division by zero."));
           e = scale(e, ONE.div(r.c));
         } else if (t === "id" || t === "(") {
           e = multiply(e, power()); // multiplication implicite : 3x1, 2(x1 + x2)
         } else if (t === "num") {
-          throw new ModelError(`opérateur manquant entre « ${toks[i - 1].s} » et « ${toks[i].s} ».`);
+          throw new ModelError(tr(`opérateur manquant entre « ${toks[i - 1].s} » et « ${toks[i].s} ».`, `missing operator between “${toks[i - 1].s}” and “${toks[i].s}”.`));
         } else return e;
       }
     }
@@ -364,37 +385,37 @@
       if (peek() !== "^") return base;
       i++;
       const ex = unary();
-      if (!isConst(ex)) throw nonLinear("variable en exposant.");
+      if (!isConst(ex)) throw nonLinear(tr("variable en exposant.", "variable in an exponent."));
       if (!isConst(base)) {
         if (ex.c.toString() === "1") return base;
-        throw nonLinear(`puissance d'une variable (${[...base.v.keys()][0]}^${ex.c}).`);
+        throw nonLinear(tr(`puissance d'une variable (${[...base.v.keys()][0]}^${ex.c}).`, `power of a variable (${[...base.v.keys()][0]}^${ex.c}).`));
       }
       if (!ex.c.isInt() || ex.c.n < 0n || ex.c.n > 100n)
-        throw new ModelError("les exposants doivent être des entiers entre 0 et 100.");
+        throw new ModelError(tr("les exposants doivent être des entiers entre 0 et 100.", "exponents must be integers between 0 and 100."));
       return constant(new Frac(base.c.n ** ex.c.n, base.c.d ** ex.c.n));
     }
 
     function atom() {
       const t = toks[i++];
       if (!t) throw new ModelError(toks.length
-        ? `expression incomplète après « ${toks[toks.length - 1].s} ».`
-        : "expression vide.");
+        ? tr(`expression incomplète après « ${toks[toks.length - 1].s} ».`, `incomplete expression after “${toks[toks.length - 1].s}”.`)
+        : tr("expression vide.", "empty expression."));
       if (t.t === "num") return constant(Frac.parse(t.s));
       if (t.t === "id") {
-        if (FUNCTIONS.test(t.s)) throw nonLinear(`la fonction « ${t.s} » n'est pas permise.`);
+        if (FUNCTIONS.test(t.s)) throw nonLinear(tr(`la fonction « ${t.s} » n'est pas permise.`, `the function “${t.s}” is not allowed.`));
         return { c: ZERO, v: new Map([[t.s, ONE]]) };
       }
       if (t.t === "(") {
         const e = sum();
-        if (peek() !== ")") throw new ModelError("parenthèse fermante manquante.");
+        if (peek() !== ")") throw new ModelError(tr("parenthèse fermante manquante.", "missing closing parenthesis."));
         i++;
         return e;
       }
-      throw new ModelError(`« ${t.s} » est mal placé.`);
+      throw new ModelError(tr(`« ${t.s} » est mal placé.`, `“${t.s}” is misplaced.`));
     }
 
     const e = sum();
-    if (i < toks.length) throw new ModelError(`« ${toks[i].s} » est mal placé.`);
+    if (i < toks.length) throw new ModelError(tr(`« ${toks[i].s} » est mal placé.`, `“${toks[i].s}” is misplaced.`));
     return e;
   }
 
@@ -420,28 +441,28 @@
   const BARE_VAR = /^\s*\p{L}[\p{L}\d_]*\s*$/u;
 
   // Déclarations : « x1, x2 entier », « entier x1, x2 », « x1 ∈ {0,1} », « x1, x2 >= 0 et entiers »
-  const KIND = "entiers?|enti[eè]res?|integers?|int|naturels?|binaires?|binary|binaries|bin";
+  const KIND = "entiers?|enti[eè]res?|integers?|int|naturels?|naturals?|binaires?|binary|binaries|bin";
   const KIND_FIRST = new RegExp(`^\\s*(${KIND})(?:\\s*:\\s*|\\s+)(?=\\S)([^<>=]*)$`, "iu");
-  const KIND_LAST = new RegExp(`^(|.*?[\\s,])(?:(?:est|sont|et|and)\\s+)*(${KIND})\\s*\\.?\\s*$`, "iu");
+  const KIND_LAST = new RegExp(`^(|.*?[\\s,])(?:(?:est|sont|et|is|are|and)\\s+)*(${KIND})\\s*\\.?\\s*$`, "iu");
   const kindOf = (word) => (/^bin/i.test(word) ? "bin" : /^nat/i.test(word) ? "nat" : "int");
 
   function parseConstraint(text) {
-    if (/≠|!=|<>/.test(text)) throw new ModelError("« ≠ » n'est pas permis; utilisez <=, >= ou =.");
+    if (/≠|!=|<>/.test(text)) throw new ModelError(tr("« ≠ » n'est pas permis; utilisez <=, >= ou =.", "“≠” is not allowed; use <=, >= or =."));
     const strict = text.match(/<(?!=)|>(?!=)/);
-    if (strict) throw new ModelError(`inégalité stricte « ${strict[0]} » non permise; utilisez « ${strict[0]}= ».`);
+    if (strict) throw new ModelError(tr(`inégalité stricte « ${strict[0]} » non permise; utilisez « ${strict[0]}= ».`, `strict inequality “${strict[0]}” is not allowed; use “${strict[0]}=”.`));
     const parts = text.split(/(<=|>=|=)/);
     if (parts.length === 1)
-      throw new ModelError(`il manque <=, >= ou = dans « ${text.trim()} ». (Pour les décimales, utilisez un point : 1.5 et non 1,5.)`);
-    if (parts.length > 5) throw new ModelError("trop de signes de comparaison dans la contrainte.");
+      throw new ModelError(tr(`il manque <=, >= ou = dans « ${text.trim()} ». (Pour les décimales, utilisez un point : 1.5 et non 1,5.)`, `missing <=, >= or = in “${text.trim()}”. (For decimals, use a point: 1.5, not 1,5.)`));
+    if (parts.length > 5) throw new ModelError(tr("trop de signes de comparaison dans la contrainte.", "too many comparison signs in the constraint."));
     if (parts.length === 5 && (parts[1] !== parts[3] || parts[1] === "="))
-      throw new ModelError("une double inégalité doit avoir la forme a <= x <= b ou a >= x >= b.");
+      throw new ModelError(tr("une double inégalité doit avoir la forme a <= x <= b ou a >= x >= b.", "a double inequality must have the form a <= x <= b or a >= x >= b."));
     const exprs = [];
     for (let k = 0; k < parts.length; k += 2) {
       if (!parts[k].trim())
-        throw new ModelError(`il manque une expression ${k === 0 ? `avant « ${parts[1]} »` : `après « ${parts[k - 1]} »`}.`);
+        throw new ModelError(tr(`il manque une expression ${k === 0 ? `avant « ${parts[1]} »` : `après « ${parts[k - 1]} »`}.`, `missing expression ${k === 0 ? `before “${parts[1]}”` : `after “${parts[k - 1]}”`}.`));
       exprs.push(parseExpr(parts[k]));
     }
-    if (exprs.every(isConst)) throw new ModelError(`aucune variable dans « ${text.trim()} ».`);
+    if (exprs.every(isConst)) throw new ModelError(tr(`aucune variable dans « ${text.trim()} ».`, `no variable in “${text.trim()}”.`));
     const out = [];
     for (let k = 0; k + 1 < exprs.length; k++) {
       const d = addExpr(exprs[k], scale(exprs[k + 1], ONE.neg()));
@@ -471,26 +492,26 @@
     const fail = (line, message) => ({ errors: [{ line, message }] });
 
     const first = lines.findIndex((l) => l.trim());
-    if (first < 0) return fail(null, "Le modèle est vide. Entrez un programme linéaire.");
+    if (first < 0) return fail(null, tr("Le modèle est vide. Entrez un programme linéaire.", "The model is empty. Enter a linear program."));
     const m = lines[first].match(SENSE);
-    if (!m) return fail(first + 1, "le modèle doit commencer par « max » ou « min », suivi de la fonction objectif.");
+    if (!m) return fail(first + 1, tr("le modèle doit commencer par « max » ou « min », suivi de la fonction objectif.", "the model must start with “max” or “min”, followed by the objective function."));
     const sense = m[1].toLowerCase();
 
     const st = lines.findIndex((l, k) => k > first && SUBJECT.test(l));
-    if (st < 0) return fail(null, "Il manque la ligne « s.a. » (sujet à) entre l'objectif et les contraintes.");
+    if (st < 0) return fail(null, tr("Il manque la ligne « s.a. » (sujet à) entre l'objectif et les contraintes.", "The “s.t.” (subject to) line is missing between the objective and the constraints."));
 
     // Objectif (peut s'étendre sur plusieurs lignes, jusqu'à « s.a. »)
     const objText = [lines[first].slice(m[0].length), ...lines.slice(first + 1, st)]
       .join(" ")
       .replace(/^\s*\p{L}[\p{L}\d_]*\s*=(?!=)/u, ""); // « z = » facultatif
     const objective = attempt(first + 1, () => {
-      if (!objText.trim()) throw new ModelError("la fonction objectif est vide.");
+      if (!objText.trim()) throw new ModelError(tr("la fonction objectif est vide.", "the objective function is empty."));
       if (/[<>=]/.test(objText))
-        throw new ModelError("la fonction objectif ne doit pas contenir de comparaison. Les contraintes vont après « s.a. ».");
+        throw new ModelError(tr("la fonction objectif ne doit pas contenir de comparaison. Les contraintes vont après « s.a. ».", "the objective function must not contain a comparison. Constraints go after “s.t.”."));
       if (objText.includes(","))
-        throw new ModelError("virgule inattendue dans l'objectif. Pour les décimales, utilisez un point (1.5).");
+        throw new ModelError(tr("virgule inattendue dans l'objectif. Pour les décimales, utilisez un point (1.5).", "unexpected comma in the objective. For decimals, use a point (1.5)."));
       const e = parseExpr(objText);
-      if (isConst(e)) throw new ModelError("la fonction objectif ne contient aucune variable.");
+      if (isConst(e)) throw new ModelError(tr("la fonction objectif ne contient aucune variable.", "the objective function contains no variables."));
       return e;
     });
 
@@ -500,7 +521,7 @@
     const declare = (raw, kind, line) => {
       const name = raw.trim(), e = parseExpr(name);
       if (e.v.size !== 1 || e.c.n || !e.v.has(name) || e.v.get(name).toString() !== "1")
-        throw new ModelError(`« ${name} » n'est pas un nom de variable valide dans une déclaration.`);
+        throw new ModelError(tr(`« ${name} » n'est pas un nom de variable valide dans une déclaration.`, `“${name}” is not a valid variable name in a declaration.`));
       if (declared.get(name)?.kind !== "bin") declared.set(name, { kind, line });
     };
     let found = false;
@@ -517,7 +538,7 @@
       pieces.forEach((piece, p) => {
         if (BARE_VAR.test(piece) && p < pieces.length - 1) { pending.push(piece); return; }
         attempt(k + 1, () => {
-          if (!piece.trim()) throw new ModelError("contrainte vide entre deux virgules.");
+          if (!piece.trim()) throw new ModelError(tr("contrainte vide entre deux virgules.", "empty constraint between two commas."));
           const group = pending;
           pending = [];
           const decl = piece.match(KIND_LAST);
@@ -525,13 +546,13 @@
             const kind = kindOf(decl[2]), rest = decl[1];
             if (!/[<>=]/.test(rest)) {
               const names = [...group, ...rest.split(/\s+(?:(?:et|and)\s+)?/).filter(Boolean)];
-              if (!names.length) throw new ModelError(`indiquez les variables à déclarer, par exemple « x1, x2 ${decl[2]} ».`);
+              if (!names.length) throw new ModelError(tr(`indiquez les variables à déclarer, par exemple « x1, x2 ${decl[2]} ».`, `list the variables to declare, for example “x1, x2 ${decl[2]}”.`));
               names.forEach((name) => declare(name, kind, k + 1));
               return;
             }
             const left = rest.match(/^[^<>=]*/)[0];
             if (!BARE_VAR.test(left))
-              throw new ModelError("écrivez la déclaration des variables sur sa propre ligne, par exemple « x1, x2 entier ».");
+              throw new ModelError(tr("écrivez la déclaration des variables sur sa propre ligne, par exemple « x1, x2 entier ».", "write the variable declaration on its own line, for example “x1, x2 integer”."));
             [...group, left].forEach((name) => declare(name, kind, k + 1));
             piece = rest;
           }
@@ -539,31 +560,31 @@
           if (group.length) {
             const g = piece.match(/^([^<>=]*)([<>=].*)$/s);
             if (!g || !BARE_VAR.test(g[1]))
-              throw new ModelError(`il manque <=, >= ou = après « ${group[0].trim()} ».`);
+              throw new ModelError(tr(`il manque <=, >= ou = après « ${group[0].trim()} ».`, `missing <=, >= or = after “${group[0].trim()}”.`));
             for (const name of group) constraints.push(...parseConstraint(name + g[2]));
           }
           constraints.push(...cs);
         });
       });
     }
-    if (!found) errors.push({ line: st + 1, message: "aucune contrainte après « s.a. »." });
+    if (!found) errors.push({ line: st + 1, message: tr("aucune contrainte après « s.a. ».", "no constraints after “s.t.”.") });
     if (errors.length) return { errors };
 
     const vars = [...new Set([objective, ...constraints].flatMap((e) => [...e.v.keys()]))];
     // Déclarations des variables entières
     for (const [name, { line }] of declared) {
-      if (!vars.includes(name)) return fail(line, `« ${name} » est déclarée, mais n'apparaît ni dans l'objectif ni dans les contraintes.`);
+      if (!vars.includes(name)) return fail(line, tr(`« ${name} » est déclarée, mais n'apparaît ni dans l'objectif ni dans les contraintes.`, `“${name}” is declared but appears in neither the objective nor the constraints.`));
     }
     // Fautes de frappe probables
     const lower = new Map();
     for (const n of vars) {
       const other = lower.get(n.toLowerCase());
-      if (other) return fail(null, `Les variables « ${other} » et « ${n} » ne diffèrent que par la casse. Utilisez la même écriture partout.`);
+      if (other) return fail(null, tr(`Les variables « ${other} » et « ${n} » ne diffèrent que par la casse. Utilisez la même écriture partout.`, `The variables “${other}” and “${n}” differ only by case. Use the same spelling everywhere.`));
       lower.set(n.toLowerCase(), n);
     }
     for (const n of vars) {
       if (/^\p{L}{2,}$/u.test(n) && [...n].every((c) => vars.includes(c)))
-        return fail(null, `« ${n} » ressemble à un produit de variables (${[...n].join(" × ")}), ce qui n'est pas linéaire. Si c'est une variable distincte, renommez-la.`);
+        return fail(null, tr(`« ${n} » ressemble à un produit de variables (${[...n].join(" × ")}), ce qui n'est pas linéaire. Si c'est une variable distincte, renommez-la.`, `“${n}” looks like a product of variables (${[...n].join(" × ")}), which is not linear. If it is a separate variable, rename it.`));
     }
     const kinds = new Map();
     for (const [name, { kind }] of declared) {
@@ -1286,7 +1307,7 @@
     return { sense: model.sense, model, relaxed: { status: r.status }, pivots: exactPivots, ...r };
   }
 
-  window.LP = { solve, geometry };
+  window.LP = { solve, geometry, parse: parseModel };
 })();
 </script>
 <script>
@@ -1323,7 +1344,7 @@
   // Remplace le modèle, après confirmation si des modifications seraient perdues.
   function replaceModel(text) {
     if (input.value.trim() && input.value !== savedText && input.value !== text &&
-        !confirm("Remplacer le modèle actuel? Les modifications non sauvegardées seront perdues.")) return;
+        !confirm(tr("Remplacer le modèle actuel? Les modifications non sauvegardées seront perdues.", "Replace the current model? Unsaved changes will be lost."))) return;
     input.value = text;
     savedText = input.value;
     reset();
@@ -1375,8 +1396,11 @@ s.a. 5x1 + 7x2 + 4x3 + 3x4 + 6x5 <= 14
 x1, x2, x3, x4, x5 binaire`,
     tsp: tspModel(20),
   };
+  // Les mots-clés des deux langues sont toujours acceptés; l'exemple suit la langue affichée.
+  const localized = (text) => (lang === "fr" ? text : text
+    .replace(/^s\.a\b/m, "s.t").replace(/ entier$/gm, " integer").replace(/ binaire$/gm, " binary"));
   for (const button of document.querySelectorAll("[data-example]")) {
-    button.addEventListener("click", () => replaceModel(EXAMPLES[button.dataset.example]));
+    button.addEventListener("click", () => replaceModel(localized(EXAMPLES[button.dataset.example])));
   }
 
   const file = document.getElementById("file");
@@ -1388,21 +1412,26 @@ x1, x2, x3, x4, x5 binaire`,
       replaceModel(await readText(f));
     } catch (e) {
       reset();
-      show(true, el("h2", {}, "Impossible d'ouvrir le fichier"), el("p", {}, e.message));
+      repaint = () => show(true, el("h2", {}, tr("Impossible d'ouvrir le fichier", "Unable to open the file")),
+        el("p", {}, e.text ? e.text() : e.message));
+      repaint();
     } finally {
       file.value = ""; // permet de rouvrir le même fichier
     }
   });
 
+  // Erreur dont le texte suit la langue affichée
+  const fileError = (fr, en) => Object.assign(new Error(fr), { text: () => tr(fr, en) });
+
   async function readText(f) {
-    if (f.size > 1e6) throw new Error("Le fichier est trop gros (maximum 1 Mo).");
+    if (f.size > 1e6) throw fileError("Le fichier est trop gros (maximum 1 Mo).", "The file is too large (maximum 1 MB).");
     let bytes;
-    try { bytes = await f.arrayBuffer(); } catch { throw new Error("Le fichier n'a pas pu être lu."); }
+    try { bytes = await f.arrayBuffer(); } catch { throw fileError("Le fichier n'a pas pu être lu.", "The file could not be read."); }
     let text;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { text = new TextDecoder("windows-1252").decode(bytes); } // anciens fichiers Windows
-    if (text.includes("\0")) throw new Error("Ce n'est pas un fichier texte (.txt) valide.");
-    if (!text.trim()) throw new Error("Le fichier est vide.");
+    if (text.includes("\0")) throw fileError("Ce n'est pas un fichier texte (.txt) valide.", "This is not a valid text (.txt) file.");
+    if (!text.trim()) throw fileError("Le fichier est vide.", "The file is empty.");
     return text.trimEnd();
   }
 
@@ -1411,7 +1440,7 @@ x1, x2, x3, x4, x5 binaire`,
   save.addEventListener("click", () => {
     const text = input.value.replace(/\n*$/, "\n");
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    const link = el("a", { href: url, download: "modele.txt" });
+    const link = el("a", { href: url, download: tr("modele.txt", "model.txt") });
     document.body.append(link);
     link.click();
     link.remove();
@@ -1439,11 +1468,11 @@ x1, x2, x3, x4, x5 binaire`,
     lastResult = r;
     sensitivity.hidden = !wantSensitivity.checked || !r || r.status !== "optimal";
     if (sensitivity.hidden) return;
-    const title = el("h2", { id: "sensitivity-title" }, "Rapport de sensibilité");
+    const title = el("h2", { id: "sensitivity-title" }, tr("Rapport de sensibilité", "Sensitivity report"));
     if (!r.sensitivity) {
       return sensitivity.replaceChildren(title, el("p", { className: "muted" }, r.model.kinds.size
-        ? "Le rapport est offert seulement pour les modèles sans variables entières : les prix duals n'ont pas la même signification en nombres entiers."
-        : "Le rapport n'est pas offert pour les très grands modèles."));
+        ? tr("Le rapport est offert seulement pour les modèles sans variables entières : les prix duals n'ont pas la même signification en nombres entiers.", "The report is available only for models without integer variables: dual prices do not have the same meaning in integer programming.")
+        : tr("Le rapport n'est pas offert pour les très grands modèles.", "The report is not available for very large models.")));
     }
     const { variables, constraints, degenerate } = r.sensitivity;
     const limit = (f) => (f ? decimal(f) : "∞");
@@ -1458,26 +1487,27 @@ x1, x2, x3, x4, x5 binaire`,
     const parts = [
       title,
       table("Variables",
-        ["Variable", "Valeur", "Coût réduit", "Coefficient", "Hausse permise", "Baisse permise"],
+        ["Variable", tr("Valeur", "Value"), tr("Coût réduit", "Reduced cost"), "Coefficient", tr("Hausse permise", "Allowable increase"), tr("Baisse permise", "Allowable decrease")],
         variables.map((v) => [v.name, decimal(v.value), decimal(v.reducedCost), decimal(v.coef), limit(v.up), limit(v.down)])),
-      note("Tant que le coefficient d'une variable dans l'objectif reste dans ces limites, la solution optimale ne change pas. Le coût réduit est l'effet sur l'objectif d'une unité imposée d'une variable nulle."),
+      note(tr("Tant que le coefficient d'une variable dans l'objectif reste dans ces limites, la solution optimale ne change pas. Le coût réduit est l'effet sur l'objectif d'une unité imposée d'une variable nulle.", "As long as a variable's objective coefficient stays within these limits, the optimal solution does not change. The reduced cost is the effect on the objective of forcing one unit of a variable that is zero.")),
     ];
     if (constraints.length) {
       parts.push(
-        table("Contraintes",
-          ["Contrainte", "Valeur", "Marge", "Prix dual", "Hausse permise", "Baisse permise"],
+        table(tr("Contraintes", "Constraints"),
+          [tr("Contrainte", "Constraint"), tr("Valeur", "Value"), tr("Marge", "Slack"), tr("Prix dual", "Dual price"), tr("Hausse permise", "Allowable increase"), tr("Baisse permise", "Allowable decrease")],
           constraints.map((k) => [equation(k.constraint), decimal(k.lhs), decimal(k.slack), decimal(k.dual), limit(k.up), limit(k.down)])),
-        note("Le prix dual est la variation de l'objectif quand le membre droit augmente d'une unité. Il reste valable tant que le membre droit varie dans ces limites. Les contraintes de la forme x ≥ 0 sont couvertes par le coût réduit."));
+        note(tr("Le prix dual est la variation de l'objectif quand le membre droit augmente d'une unité. Il reste valable tant que le membre droit varie dans ces limites. Les contraintes de la forme x ≥ 0 sont couvertes par le coût réduit.", "The dual price is the change in the objective when the right-hand side increases by one unit. It remains valid as long as the right-hand side stays within these limits. Constraints of the form x ≥ 0 are covered by the reduced cost.")));
     }
-    parts.push(note("Chaque limite suppose qu'une seule donnée change à la fois."));
+    parts.push(note(tr("Chaque limite suppose qu'une seule donnée change à la fois.", "Each limit assumes that only one value changes at a time.")));
     if (degenerate) {
       parts.push(el("p", { className: "warn" },
-        "Attention : la solution est dégénérée. Les prix duals et les coûts réduits peuvent ne pas être uniques, et les limites réelles peuvent être plus larges."));
+        tr("Attention : la solution est dégénérée. Les prix duals et les coûts réduits peuvent ne pas être uniques, et les limites réelles peuvent être plus larges.", "Warning: the solution is degenerate. Dual prices and reduced costs may not be unique, and the actual limits may be wider.")));
     }
     sensitivity.replaceChildren(...parts);
   }
 
   let running = null; // recherche en cours
+  let repaint = () => {}; // réaffiche le contenu actuel, dans la langue choisie
 
   function reset() {
     renderSensitivity(null);
@@ -1488,18 +1518,19 @@ x1, x2, x3, x4, x5 binaire`,
     chart.hidden = true;
     result.removeAttribute("aria-busy");
     input.removeAttribute("aria-invalid");
-    show(false,
+    repaint = () => show(false,
       el("h2", {}, "Solution"),
-      el("p", { className: "muted" }, "Cliquez sur « Résoudre » pour obtenir la solution."));
+      el("p", { className: "muted" }, tr("Cliquez sur « Résoudre » pour obtenir la solution.", "Click “Solve” to get the solution.")));
+    repaint();
   }
 
   function render(r) {
     if (r.status === "error") {
       input.setAttribute("aria-invalid", "true");
       return show(true,
-        el("h2", {}, "Le modèle contient une erreur"),
+        el("h2", {}, tr("Le modèle contient une erreur", "The model contains an error")),
         el("ul", {}, ...r.errors.map((e) =>
-          el("li", {}, (e.line ? `Ligne ${e.line} : ${e.message}` : e.message)
+          el("li", {}, (e.line ? tr(`Ligne ${e.line} : ${e.message}`, `Line ${e.line}: ${e.message}`) : e.message)
             .replace(/« /g, "«\u00a0").replace(/ ([»:])/g, "\u00a0$1")))));
     }
     input.removeAttribute("aria-invalid");
@@ -1507,46 +1538,46 @@ x1, x2, x3, x4, x5 binaire`,
     const notes = [];
     if (r.free.length) {
       notes.push(el("p", { className: "muted" },
-        `Sans contrainte de non-négativité, donc pouvant être négative(s) : ${r.free.join(", ")}.`));
+        tr(`Sans contrainte de non-négativité, donc pouvant être négative(s) : ${r.free.join(", ")}.`, `No non-negativity constraint, so may be negative: ${r.free.join(", ")}.`)));
     }
     const integer = r.model.kinds.size > 0;
     const effort = integer
-      ? `Relaxation linéaire : ${r.relaxed.value ? decimal(r.relaxed.value) : "—"} · Nœuds explorés : ${r.nodes}`
-      : r.sensitivity ? "" : "Très grand modèle : calcul en virgule flottante plutôt qu'en fractions exactes.";
+      ? tr(`Relaxation linéaire : ${r.relaxed.value ? decimal(r.relaxed.value) : "—"} · Nœuds explorés : ${r.nodes}`, `Linear relaxation: ${r.relaxed.value ? decimal(r.relaxed.value) : "—"} · Nodes explored: ${r.nodes}`)
+      : r.sensitivity ? "" : tr("Très grand modèle : calcul en virgule flottante plutôt qu'en fractions exactes.", "Very large model: computed in floating point rather than exact fractions.");
     if (r.status === "stopped" && !r.values) {
       return show(true,
-        el("h2", {}, "Recherche arrêtée"),
+        el("h2", {}, tr("Recherche arrêtée", "Search stopped")),
         el("p", {}, r.numeric
-          ? "Les calculs manquaient de précision pour ce modèle. Essayez de réduire l'écart entre les plus grands et les plus petits coefficients."
-          : "Aucune solution n'a été trouvée avant l'arrêt. On ne peut pas conclure que le problème est non réalisable."),
+          ? tr("Les calculs manquaient de précision pour ce modèle. Essayez de réduire l'écart entre les plus grands et les plus petits coefficients.", "The calculations lacked precision for this model. Try reducing the gap between the largest and smallest coefficients.")
+          : tr("Aucune solution n'a été trouvée avant l'arrêt. On ne peut pas conclure que le problème est non réalisable.", "No solution was found before the search stopped. This does not mean the problem is infeasible.")),
         el("p", { className: "muted" }, effort), ...notes);
     }
     if (r.status === "infeasible") {
       return show(true,
-        el("h2", {}, "Problème non réalisable"),
+        el("h2", {}, tr("Problème non réalisable", "Infeasible problem")),
         el("p", {}, !integer
-          ? "Aucune solution ne satisfait toutes les contraintes à la fois."
+          ? tr("Aucune solution ne satisfait toutes les contraintes à la fois.", "No solution satisfies all the constraints at once.")
           : r.relaxed.status === "infeasible"
-          ? "Aucune solution ne satisfait toutes les contraintes à la fois, même sans exiger des valeurs entières."
-          : "Des solutions existent sans les exigences d'intégralité, mais aucune ne les respecte."), ...notes);
+          ? tr("Aucune solution ne satisfait toutes les contraintes à la fois, même sans exiger des valeurs entières.", "No solution satisfies all the constraints at once, even without requiring integer values.")
+          : tr("Des solutions existent sans les exigences d'intégralité, mais aucune ne les respecte.", "Solutions exist without the integrality requirements, but none of them meets those requirements.")), ...notes);
     }
     if (r.status === "unbounded") {
       return show(true,
-        el("h2", {}, "Problème non borné"),
+        el("h2", {}, tr("Problème non borné", "Unbounded problem")),
         el("p", {}, !integer
-          ? `L'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment : il n'y a pas de solution optimale finie.`
-          : `Sans les exigences d'intégralité, l'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment. Le problème en nombres entiers n'a donc pas d'optimum fini : il est non borné, ou n'a aucune solution entière.`), ...notes);
+          ? tr(`L'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment : il n'y a pas de solution optimale finie.`, `The objective can ${r.sense === "max" ? "increase" : "decrease"} indefinitely: there is no finite optimal solution.`)
+          : tr(`Sans les exigences d'intégralité, l'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment. Le problème en nombres entiers n'a donc pas d'optimum fini : il est non borné, ou n'a aucune solution entière.`, `Without the integrality requirements, the objective can ${r.sense === "max" ? "increase" : "decrease"} indefinitely. The integer problem therefore has no finite optimum: it is unbounded, or has no integer solution.`)), ...notes);
     }
     const stopped = r.status === "stopped";
     if (r.numeric) {
-      notes.unshift(el("p", {}, "Certains calculs manquaient de précision : essayez de réduire l'écart entre les plus grands et les plus petits coefficients."));
+      notes.unshift(el("p", {}, tr("Certains calculs manquaient de précision : essayez de réduire l'écart entre les plus grands et les plus petits coefficients.", "Some calculations lacked precision: try reducing the gap between the largest and smallest coefficients.")));
     }
     if (stopped) {
-      notes.unshift(el("p", {}, `L'optimalité n'est pas prouvée : la meilleure valeur possible est au ${r.sense === "max" ? "plus" : "moins"} ${decimal(r.bound)}.`));
+      notes.unshift(el("p", {}, tr(`L'optimalité n'est pas prouvée : la meilleure valeur possible est au ${r.sense === "max" ? "plus" : "moins"} ${decimal(r.bound)}.`, `Optimality is not proven: the best possible value is at ${r.sense === "max" ? "most" : "least"} ${decimal(r.bound)}.`)));
     }
     if (r.multiple) {
       notes.unshift(el("p", { className: "muted" },
-        "Il existe d'autres solutions optimales avec la même valeur de l'objectif."));
+        tr("Il existe d'autres solutions optimales avec la même valeur de l'objectif.", "There are other optimal solutions with the same objective value.")));
     }
     if (effort) notes.push(el("p", { className: "muted" }, effort));
     // Grands modèles : n'afficher que les variables non nulles, et lister les autres à part
@@ -1555,18 +1586,18 @@ x1, x2, x3, x4, x5 binaire`,
     const zeros = long ? all.filter(([, v]) => !v.n).map(([name]) => name) : [];
     if (zeros.length) {
       notes.unshift(el("details", {},
-        el("summary", {}, `Variables nulles (${zeros.length})`),
+        el("summary", {}, tr(`Variables nulles (${zeros.length})`, `Variables equal to zero (${zeros.length})`)),
         el("p", { className: "muted" }, zeros.join(", "))));
     }
     show(false,
       el("div", { className: "solution-head" },
-        el("h2", {}, stopped ? "Meilleure solution trouvée (recherche arrêtée)" : "Solution optimale"),
-        el("p", {}, el("span", { className: "muted" }, `Objectif (${r.sense}) = `),
+        el("h2", {}, stopped ? tr("Meilleure solution trouvée (recherche arrêtée)", "Best solution found (search stopped)") : tr("Solution optimale", "Optimal solution")),
+        el("p", {}, el("span", { className: "muted" }, tr(`Objectif (${r.sense}) = `, `Objective (${r.sense}) = `)),
           el("span", { className: "objective" }, ...formatValue(r.value)))),
-      el("ul", { className: "values", ariaLabel: "Valeur des variables" }, ...shown.map(([name, v]) =>
+      el("ul", { className: "values", ariaLabel: tr("Valeur des variables", "Variable values") }, ...shown.map(([name, v]) =>
         el("li", {}, el("span", { className: "muted" }, `${name} = `), ...formatValue(v)))),
       ...notes,
-      el("p", { className: "muted pivots" }, `Pivots effectués : ${r.pivots}`));
+      el("p", { className: "muted pivots" }, tr(`Pivots effectués : ${r.pivots}`, `Pivots performed: ${r.pivots}`)));
   }
 
   // ---------- Graphique (deux variables) ----------
@@ -1819,7 +1850,7 @@ x1, x2, x3, x4, x5 binaire`,
       const [cx, cy] = px([(x - s.xr[0]) / s.xr[1], (y - s.yr[0]) / s.yr[1]]);
       const g = svg("g", {}, svg("circle", { cx, cy, r: Math.max(1.2, Math.min(3.5, gap * 0.2)), class: "point" }),
         svg("circle", { cx, cy, r: Math.max(3, Math.min(13, gap / 2)), fill: "transparent" }));
-      hover(g, `${s.vars[0]} = ${num(x)}\n${s.vars[1]} = ${num(y)}\nobjectif = ${num(s.zNum(x, y))}`);
+      hover(g, tr(`${s.vars[0]} = ${num(x)}\n${s.vars[1]} = ${num(y)}\nobjectif = ${num(s.zNum(x, y))}`, `${s.vars[0]} = ${num(x)}\n${s.vars[1]} = ${num(y)}\nobjective = ${num(s.zNum(x, y))}`));
       root.append(g);
     }
 
@@ -1828,7 +1859,7 @@ x1, x2, x3, x4, x5 binaire`,
       const [x, y] = at(p);
       const g = svg("g", {}, svg("circle", { cx: x, cy: y, r, class: cls }),
         svg("circle", { cx: x, cy: y, r: 13, fill: "transparent" }));
-      hover(g, `${s.vars[0]} = ${show2(p[0])}\n${s.vars[1]} = ${show2(p[1])}\nobjectif = ${show2(s.zAt(p))}`);
+      hover(g, tr(`${s.vars[0]} = ${show2(p[0])}\n${s.vars[1]} = ${show2(p[1])}\nobjectif = ${show2(s.zAt(p))}`, `${s.vars[0]} = ${show2(p[0])}\n${s.vars[1]} = ${show2(p[1])}\nobjective = ${show2(s.zAt(p))}`));
       root.append(g);
     };
     if (!s.integer) {
@@ -1837,7 +1868,7 @@ x1, x2, x3, x4, x5 binaire`,
     if (s.relaxedBest) dot(s.relaxedBest, "vertex", 5);
     if (s.best) {
       const [x, y] = at(s.best);
-      const text = `(${show2(s.best[0])} ; ${show2(s.best[1])})`, tw = text.length * 7;
+      const text = tr(`(${show2(s.best[0])} ; ${show2(s.best[1])})`, `(${show2(s.best[0])}, ${show2(s.best[1])})`), tw = text.length * 7;
       // Choisir, autour du point, l'emplacement le plus éloigné des droites et des pastilles
       const room = ([sx, sy]) => {
         const x0 = sx > 0 ? x + 12 : x - 12 - tw, yc = y + sy;
@@ -1868,50 +1899,50 @@ x1, x2, x3, x4, x5 binaire`,
     scene = null;
     chart.hidden = r.status === "error";
     if (chart.hidden) return;
-    const title = el("h2", { id: "chart-title" }, "Région réalisable");
+    const title = el("h2", { id: "chart-title" }, tr("Région réalisable", "Feasible region"));
     const skip = r.model.vars.length !== 2
-      ? `Le graphique s'affiche seulement pour un modèle à deux variables (celui-ci en a ${r.model.vars.length}).`
+      ? tr(`Le graphique s'affiche seulement pour un modèle à deux variables (celui-ci en a ${r.model.vars.length}).`, `The graph is shown only for models with two variables (this one has ${r.model.vars.length}).`)
       : r.model.constraints.length > MAX_LINES
-        ? `Trop de contraintes pour un graphique lisible (maximum ${MAX_LINES}).` : null;
+        ? tr(`Trop de contraintes pour un graphique lisible (maximum ${MAX_LINES}).`, `Too many constraints for a readable graph (maximum ${MAX_LINES}).`) : null;
     if (skip) return chart.replaceChildren(title, el("p", { className: "muted" }, skip));
 
     const s = scene = buildScene(r);
     const [X, Y] = s.vars;
-    s.summary = `Graphique des contraintes selon ${X} et ${Y}. ` + (s.best
-      ? `${r.status === "stopped" ? "Meilleure solution trouvée" : "Optimum"} en ${X} = ${show2(s.best[0])}, ${Y} = ${show2(s.best[1])}.`
-      : r.status === "infeasible" ? "Aucune solution réalisable." : "Aucune solution optimale.");
+    s.summary = tr(`Graphique des contraintes selon ${X} et ${Y}. `, `Graph of the constraints in ${X} and ${Y}. `) + (s.best
+      ? tr(`${r.status === "stopped" ? "Meilleure solution trouvée" : "Optimum"} en ${X} = ${show2(s.best[0])}, ${Y} = ${show2(s.best[1])}.`, `${r.status === "stopped" ? "Best solution found" : "Optimum"} at ${X} = ${show2(s.best[0])}, ${Y} = ${show2(s.best[1])}.`)
+      : r.status === "infeasible" ? tr("Aucune solution réalisable.", "No feasible solution.") : tr("Aucune solution optimale.", "No optimal solution."));
 
     const legend = el("ul", { className: "legend" });
     const key = (cls, text) => legend.append(el("li", {}, el("span", { className: `key ${cls}` }), text));
-    if (s.region.length) key("area", s.integer ? "Région de la relaxation" : "Région réalisable");
-    if (s.points.length) key("point-key", "Solutions entières");
-    if (s.strips.length) key("strip-key", "Solutions réalisables");
-    if (s.best) key("dot", r.status === "stopped" ? "Meilleure solution trouvée" : "Solution optimale");
-    if (s.relaxedBest) key("ring", "Optimum de la relaxation");
-    if (s.level) key("dash", `Objectif = ${show2(r.value)}`);
+    if (s.region.length) key("area", s.integer ? tr("Région de la relaxation", "Relaxation region") : tr("Région réalisable", "Feasible region"));
+    if (s.points.length) key("point-key", tr("Solutions entières", "Integer solutions"));
+    if (s.strips.length) key("strip-key", tr("Solutions réalisables", "Feasible solutions"));
+    if (s.best) key("dot", r.status === "stopped" ? tr("Meilleure solution trouvée", "Best solution found") : tr("Solution optimale", "Optimal solution"));
+    if (s.relaxedBest) key("ring", tr("Optimum de la relaxation", "Relaxation optimum"));
+    if (s.level) key("dash", tr(`Objectif = ${show2(r.value)}`, `Objective = ${show2(r.value)}`));
     const list = el("ul", { className: "legend" });
     for (const l of s.lines) {
       if (!l.label) continue;
       l.item = el("li", {}, el("span", { className: "num" }, String(l.label)), el("span", { className: "eq" }, l.text));
-      if (!segment(s, l)) l.item.append(" (hors du cadre)");
+      if (!segment(s, l)) l.item.append(tr(" (hors du cadre)", " (outside the frame)"));
       list.append(l.item);
     }
 
     const parts = [title, el("div", { id: "plot" }), legend, list];
     if (s.dense)
-      parts.push(el("p", { className: "muted" }, "Les solutions entières sont trop nombreuses pour être dessinées."));
+      parts.push(el("p", { className: "muted" }, tr("Les solutions entières sont trop nombreuses pour être dessinées.", "There are too many integer solutions to draw.")));
     if (r.relaxed.status !== "infeasible" && r.status === "infeasible")
-      parts.push(el("p", { className: "muted" }, "La région colorée ne contient aucune solution entière réalisable."));
+      parts.push(el("p", { className: "muted" }, tr("La région colorée ne contient aucune solution entière réalisable.", "The shaded region contains no feasible integer solution.")));
     if (r.relaxed.status === "infeasible")
-      parts.push(el("p", { className: "muted" }, "La région réalisable est vide : aucun point ne respecte toutes les contraintes."));
+      parts.push(el("p", { className: "muted" }, tr("La région réalisable est vide : aucun point ne respecte toutes les contraintes.", "The feasible region is empty: no point satisfies all the constraints.")));
     else if (s.open)
-      parts.push(el("p", { className: "muted" }, "La région réalisable est non bornée : elle se prolonge au-delà du cadre."));
+      parts.push(el("p", { className: "muted" }, tr("La région réalisable est non bornée : elle se prolonge au-delà du cadre.", "The feasible region is unbounded: it extends beyond the frame.")));
     if (!s.integer && s.vertices.length) {
       const rows = [...s.vertices].sort((p, q) => p[0].sub(q[0]).sign() || p[1].sub(q[1]).sign());
       parts.push(el("details", {},
-        el("summary", {}, `Sommets de la région réalisable (${rows.length})`),
+        el("summary", {}, tr(`Sommets de la région réalisable (${rows.length})`, `Vertices of the feasible region (${rows.length})`)),
         el("table", {},
-          el("thead", {}, el("tr", {}, ...[X, Y, "Objectif"].map((t) => el("th", { scope: "col" }, t)))),
+          el("thead", {}, el("tr", {}, ...[X, Y, tr("Objectif", "Objective")].map((t) => el("th", { scope: "col" }, t)))),
           el("tbody", {}, ...rows.map((p) =>
             el("tr", {}, ...[...p, s.zAt(p)].map((f) => el("td", {}, ...formatValue(f)))))))));
     }
@@ -1922,8 +1953,14 @@ x1, x2, x3, x4, x5 binaire`,
   // ---------- Arbre de branch and bound ----------
   const treeBox = document.getElementById("tree");
   const NODE_TEXT = {
-    branched: "Séparé en deux", integer: "Solution entière", best: "Meilleure solution",
-    bound: "Élagué par la borne", infeasible: "Non réalisable", open: "Non exploré", failed: "Abandonné (précision)",
+    fr: {
+      branched: "Séparé en deux", integer: "Solution entière", best: "Meilleure solution",
+      bound: "Élagué par la borne", infeasible: "Non réalisable", open: "Non exploré", failed: "Abandonné (précision)",
+    },
+    en: {
+      branched: "Branched", integer: "Integer solution", best: "Best solution",
+      bound: "Pruned by bound", infeasible: "Infeasible", open: "Not explored", failed: "Abandoned (precision)",
+    },
   };
 
   // Symbole d'un nœud, centré en (x, y)
@@ -1943,7 +1980,7 @@ x1, x2, x3, x4, x5 binaire`,
     const { tree } = r, { vars } = r.model;
     const short = (x) => num(Number(x.toFixed(3)));
     const kindOf = (k) => (k === tree.best ? "best" : k.state);
-    const branch = (k) => (k.parent ? `${vars[k.j]} ${k.up ? "≥" : "≤"} ${num(k.at)}` : "Racine");
+    const branch = (k) => (k.parent ? `${vars[k.j]} ${k.up ? "≥" : "≤"} ${num(k.at)}` : tr("Racine", "Root"));
 
     // Nœuds dessinés : les premiers créés, plus le chemin vers la meilleure solution
     const path = new Set();
@@ -1970,10 +2007,10 @@ x1, x2, x3, x4, x5 binaire`,
     const W = column * dx, H = depth * dy + bh + 26;
     const root = svg("svg", {
       width: W, height: H, role: "img",
-      "aria-label": `Arbre de branch and bound : ${tree.total} nœuds, dont ${r.nodes} explorés. Le détail est dans la liste des nœuds.`,
+      "aria-label": tr(`Arbre de branch and bound : ${tree.total} nœuds, dont ${r.nodes} explorés. Le détail est dans la liste des nœuds.`, `Branch-and-bound tree: ${tree.total} nodes, ${r.nodes} explored. Details are in the node list.`),
     });
     const tip = el("div", { id: "tree-tip", hidden: true });
-    const outcome = (k) => (k.split ? `Séparé sur ${vars[k.split.j]} = ${short(k.split.x)}` : NODE_TEXT[kindOf(k)]);
+    const outcome = (k) => (k.split ? tr(`Séparé sur ${vars[k.split.j]} = ${short(k.split.x)}`, `Branched on ${vars[k.split.j]} = ${short(k.split.x)}`) : NODE_TEXT[lang][kindOf(k)]);
     const labels = [], shapes = [];
     for (const [k, { x, y }] of place) {
       const kind = kindOf(k);
@@ -1986,17 +2023,17 @@ x1, x2, x3, x4, x5 binaire`,
       const g = svg("g", {});
       if (big) {
         const tone = kind === "best" ? " best-text" : "";
-        const line1 = k.value === undefined ? (k.order ? "—" : "non résolu") : `z = ${short(k.value)}`;
-        const line2 = k.split ? `${vars[k.split.j]} = ${short(k.split.x)}` : { best: "optimale", integer: "entière", bound: "élagué", infeasible: "non réalisable", open: "non exploré", failed: "abandonné" }[kind];
+        const line1 = k.value === undefined ? (k.order ? "—" : tr("non résolu", "not solved")) : `z = ${short(k.value)}`;
+        const line2 = k.split ? `${vars[k.split.j]} = ${short(k.split.x)}` : tr({ best: "optimale", integer: "entière", bound: "élagué", infeasible: "non réalisable", open: "non exploré", failed: "abandonné" }, { best: "optimal", integer: "integer", bound: "pruned", infeasible: "infeasible", open: "not explored", failed: "abandoned" })[kind];
         g.append(svg("rect", { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh, rx: 6, class: `node ${kind}` }),
           svg("text", { x, y: y - 4, class: "z" + tone }, line1),
-          svg("text", { x, y: y + 13, class: tone.trim() }, kind === "best" && r.status === "stopped" ? "meilleure trouvée" : line2));
+          svg("text", { x, y: y + 13, class: tone.trim() }, kind === "best" && r.status === "stopped" ? tr("meilleure trouvée", "best found") : line2));
         const side = k.up ? 1 : -1; // du côté opposé à la branche qui arrive
-        if (k.order) g.append(svg("text", { x: x + side * (bw / 2 - 2), y: y - bh / 2 - 5, class: "order", style: `text-anchor:${k.up ? "end" : "start"}` }, `n° ${k.order}`));
+        if (k.order) g.append(svg("text", { x: x + side * (bw / 2 - 2), y: y - bh / 2 - 5, class: "order", style: `text-anchor:${k.up ? "end" : "start"}` }, tr(`n° ${k.order}`, `#${k.order}`)));
       } else g.append(...nodeSymbol(kind, x, y, kind === "bound" ? 4 : 6), svg("circle", { cx: x, cy: y, r: 9, fill: "transparent" }));
       const text = [
-        `${k.order ? `n° ${k.order} · ` : ""}${branch(k)}`,
-        k.value === undefined ? (k.order ? "" : "Relaxation non résolue") : `Relaxation : ${short(k.value)}`,
+        tr(`${k.order ? `n° ${k.order} · ` : ""}${branch(k)}`, `${k.order ? `#${k.order} · ` : ""}${branch(k)}`),
+        k.value === undefined ? (k.order ? "" : tr("Relaxation non résolue", "Relaxation not solved")) : tr(`Relaxation : ${short(k.value)}`, `Relaxation: ${short(k.value)}`),
         outcome(k),
       ].filter(Boolean).join("\n");
       g.addEventListener("pointerenter", () => { tip.textContent = text; tip.hidden = false; });
@@ -2014,25 +2051,25 @@ x1, x2, x3, x4, x5 binaire`,
     for (const kind of ["best", "integer", "branched", "bound", "infeasible", "open", "failed"]) {
       if (!present.has(kind)) continue;
       legend.append(el("li", {}, svg("svg", { width: 16, height: 16, "aria-hidden": "true" }, ...nodeSymbol(kind, 8, 8, kind === "bound" ? 4 : 6)),
-        kind === "best" && r.status !== "stopped" ? "Solution optimale" : NODE_TEXT[kind]));
+        kind === "best" && r.status !== "stopped" ? tr("Solution optimale", "Optimal solution") : NODE_TEXT[lang][kind]));
     }
 
     const note = (text) => el("p", { className: "muted" }, text);
-    const scroll = el("div", { className: "tree-scroll", tabIndex: 0, role: "region", ariaLabel: "Arbre de branch and bound" }, root);
-    const parts = [el("h2", { id: "tree-title" }, "Arbre de branch and bound"), scroll, legend];
-    parts.push(note("Chaque nœud est une relaxation linéaire (z est sa valeur). Une branche ajoute une borne sur une variable fractionnaire. Les numéros donnent l'ordre d'exploration."));
+    const scroll = el("div", { className: "tree-scroll", tabIndex: 0, role: "region", ariaLabel: tr("Arbre de branch and bound", "Branch-and-bound tree") }, root);
+    const parts = [el("h2", { id: "tree-title" }, tr("Arbre de branch and bound", "Branch-and-bound tree")), scroll, legend];
+    parts.push(note(tr("Chaque nœud est une relaxation linéaire (z est sa valeur). Une branche ajoute une borne sur une variable fractionnaire. Les numéros donnent l'ordre d'exploration.", "Each node is a linear relaxation (z is its value). A branch adds a bound on a fractional variable. The numbers give the order of exploration.")));
     if (tree.step && present.has("bound"))
-      parts.push(note(`Avec des variables entières, l'objectif varie ici par pas de ${short(tree.step)} : un nœud est élagué dès que sa valeur, arrondie à ce pas, n'améliore pas la meilleure solution.`));
+      parts.push(note(tr(`Avec des variables entières, l'objectif varie ici par pas de ${short(tree.step)} : un nœud est élagué dès que sa valeur, arrondie à ce pas, n'améliore pas la meilleure solution.`, `With integer variables, the objective here changes in steps of ${short(tree.step)}: a node is pruned as soon as its value, rounded to that step, does not improve on the best solution.`)));
     if (drawn.size < tree.total)
-      parts.push(note(`L'arbre complet compte ${tree.total} nœuds. Seuls les ${tree.nodes.length} premiers${tree.best ? " et le chemin vers la meilleure solution" : ""} sont dessinés.`));
+      parts.push(note(tr(`L'arbre complet compte ${tree.total} nœuds. Seuls les ${tree.nodes.length} premiers${tree.best ? " et le chemin vers la meilleure solution" : ""} sont dessinés.`, `The full tree has ${tree.total} nodes. Only the first ${tree.nodes.length}${tree.best ? " and the path to the best solution" : ""} are drawn.`)));
     const start = tree.nodes[0].value;
     if (start !== undefined && Math.abs(start - r.relaxed.value.toNumber()) > 1e-6 * (1 + Math.abs(start)))
-      parts.push(note(`La racine (${short(start)}) diffère de la relaxation linéaire (${decimal(r.relaxed.value)}), car les membres droits ont d'abord été arrondis grâce aux variables entières.`));
+      parts.push(note(tr(`La racine (${short(start)}) diffère de la relaxation linéaire (${decimal(r.relaxed.value)}), car les membres droits ont d'abord été arrondis grâce aux variables entières.`, `The root (${short(start)}) differs from the linear relaxation (${decimal(r.relaxed.value)}) because the right-hand sides were first rounded using the integer variables.`)));
     const rows = [...drawn].sort((a, b) => (a.order || Infinity) - (b.order || Infinity) || 0);
     parts.push(el("details", {},
-      el("summary", {}, `Liste des nœuds (${rows.length})`),
+      el("summary", {}, tr(`Liste des nœuds (${rows.length})`, `Node list (${rows.length})`)),
       el("div", { className: "scroll" }, el("table", {},
-        el("thead", {}, el("tr", {}, ...["N°", "Parent", "Branche", "Relaxation", "Résultat"].map((t) => el("th", { scope: "col" }, t)))),
+        el("thead", {}, el("tr", {}, ...tr(["N°", "Parent", "Branche", "Relaxation", "Résultat"], ["No.", "Parent", "Branch", "Relaxation", "Result"]).map((t) => el("th", { scope: "col" }, t)))),
         el("tbody", {}, ...rows.map((k) => el("tr", {}, ...[
           k.order || "—", k.parent ? k.parent.order : "—", branch(k), k.value === undefined ? "—" : short(k.value), outcome(k),
         ].map((c) => el("td", {}, String(c))))))))));
@@ -2056,28 +2093,58 @@ x1, x2, x3, x4, x5 binaire`,
     let status = null;
     const onProgress = ({ nodes, value, bound }) => {
       if (running !== control || performance.now() - started < 300) return;
-      if (!status) {
+      const update = () => {
+        status.textContent = tr(`${nodes} nœuds explorés · meilleure solution : ${value ? decimal(value) : "aucune"} · borne : ${decimal(bound)}`, `${nodes} nodes explored · best solution: ${value ? decimal(value) : "none"} · bound: ${decimal(bound)}`);
+      };
+      const draw = () => {
         status = el("p", { className: "muted" });
-        const stop = el("button", { type: "button", className: "secondary" }, "Arrêter");
+        const stop = el("button", { type: "button", className: "secondary" }, tr("Arrêter", "Stop"));
         stop.addEventListener("click", () => { control.stop = true; });
-        show(false, el("h2", {}, "Recherche en cours…"), status, el("p", {}, stop));
-        result.setAttribute("aria-busy", "true"); // ne pas annoncer chaque mise à jour
-      }
-      status.textContent = `${nodes} nœuds explorés · meilleure solution : ${value ? decimal(value) : "aucune"} · borne : ${decimal(bound)}`;
+        show(false, el("h2", {}, tr("Recherche en cours…", "Searching…")), status, el("p", {}, stop));
+        update();
+      };
+      result.setAttribute("aria-busy", "true"); // ne pas annoncer chaque mise à jour
+      repaint = draw;
+      if (status) update(); else draw();
     };
     const r = await LP.solve(input.value, control, onProgress);
     if (running !== control) return; // le texte a changé ou une autre recherche a commencé
     running = null;
     result.removeAttribute("aria-busy");
-    render(r);
-    renderSensitivity(r);
-    renderChart(r);
-    renderTree(r);
+    repaint = () => {
+      if (r.status === "error") r.errors = LP.parse(input.value).errors; // messages dans la langue choisie
+      render(r);
+      renderSensitivity(r);
+      renderChart(r);
+      renderTree(r);
+    };
+    repaint();
   });
   input.addEventListener("input", reset); // une solution affichée correspond toujours au texte
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.target.form.querySelector("[type=submit]").click();
   });
+
+  // ---------- Langue ----------
+  const langButton = document.getElementById("lang");
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.title = tr("Solveur de programmes linéaires", "Linear programming solver");
+    langButton.setAttribute("aria-label", tr("FR / EN : Switch to English", "FR / EN: Passer au français"));
+    file.setAttribute("aria-label", tr("Fichier du modèle", "Model file"));
+  }
+  langButton.addEventListener("click", () => {
+    lang = tr("en", "fr");
+    try { localStorage.setItem("langue", lang); } catch { /* stockage bloqué : le choix vaut pour cette visite */ }
+    applyLang();
+    // Réafficher sans résoudre de nouveau, en gardant les listes ouvertes et la position dans l'arbre
+    const open = [...document.querySelectorAll("details")].map((d) => d.open);
+    const before = treeBox.querySelector(".tree-scroll"), at = before && [before.scrollLeft, before.scrollTop];
+    repaint();
+    document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
+    if (at) treeBox.querySelector(".tree-scroll").scrollTo(...at);
+  });
+  applyLang();
   reset();
 </script>
 </body>
