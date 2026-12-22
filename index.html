@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solveur de programmes linéaires</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f5;
+    --surface: #ffffff;
+    --text: #17211d;
+    --muted: #56645e;
+    --line: #cbd4d0;
+    --accent: #0b6b4f;
+    --on-accent: #ffffff;
+    --error: #a8261c;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131816;
+      --surface: #1b221f;
+      --text: #e6ece9;
+      --muted: #9baba4;
+      --line: #36423d;
+      --accent: #5fd0a8;
+      --on-accent: #0c1f18;
+      --error: #ff9c90;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2.5rem 1rem;
+    background: var(--bg);
+    color: var(--text);
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  main { max-width: 60rem; margin: 0 auto; }
+  h1 { margin: 0 0 1.5rem; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
+  h2 { margin: 0 0 .75rem; font-size: 1rem; }
+  label { display: block; margin-bottom: .4rem; font-weight: 600; }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 13rem;
+    padding: .9rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: inherit;
+    font: 1rem/1.6 var(--mono);
+    max-width: 100%;
+    resize: vertical;
+  }
+  /* S'il y a de la place, la boîte s'élargit vers la droite, jusqu'au bord de la fenêtre. */
+  @media (min-width: 64rem) {
+    textarea { min-width: 100%; max-width: calc(50vw + 29rem); resize: both; }
+  }
+  textarea[aria-invalid="true"] { border-color: var(--error); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .help { margin: .5rem 0 1rem; color: var(--muted); font-size: .875rem; }
+  code { font-family: var(--mono); }
+  button {
+    padding: .65rem 1.5rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: 600 1rem system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  .check { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .5rem 0; font-weight: 400; cursor: pointer; }
+  .check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+  .field-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .5rem; }
+  .examples { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .field-head label { margin: 0; }
+  button.small { padding: .35rem .8rem; font-size: .875rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  button.secondary { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  #result {
+    margin-top: 1.5rem;
+    padding: .85rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+  #result p { margin: 0; }
+  #result p + p { margin-top: .5rem; }
+  #result.bad h2 { color: var(--error); }
+  #result ul { margin: 0; padding-left: 1.2rem; }
+  #result li + li { margin-top: .4rem; }
+  .muted { color: var(--muted); font-size: .925rem; }
+  .objective { font: 600 1.25rem/1.2 var(--mono); }
+  #result .pivots { font-size: .75rem; }
+  .solution-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem 1.5rem; }
+  .solution-head h2 { margin: 0; }
+  #result .values {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .1rem 1rem;
+    margin: .4rem 0 0; padding: 0; list-style: none; font: 500 .9375rem/1.5 var(--mono);
+  }
+  #result .values li { margin: 0; }
+  #result .values + *, #result .values ~ * { margin-top: .4rem; }
+  table { width: 100%; margin-top: 1rem; border-collapse: collapse; }
+  th, td { padding: .5rem 0; border-top: 1px solid var(--line); text-align: left; }
+  thead th { border: 0; color: var(--muted); font-size: .875rem; font-weight: 500; }
+  tbody th, td { font-family: var(--mono); font-weight: 500; }
+  th:last-child, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  details { margin-top: 1rem; }
+  summary { cursor: pointer; font-size: .925rem; }
+  details p { padding-top: .5rem; }
+  details th:not(:first-child), details td { text-align: right; }
+  details td:first-child { text-align: left; }
+  .frac { color: var(--muted); font-size: .875em; font-weight: 400; }
+  #chart, #sensitivity, #tree { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  #chart p, #sensitivity p, #tree p { margin: .75rem 0 0; }
+  .scroll { overflow-x: auto; }
+  .scroll + p { margin-bottom: 1.25rem; }
+  #sensitivity table { margin-top: .5rem; font-size: .875rem; }
+  #sensitivity caption { padding: .25rem 0; font-weight: 600; text-align: left; }
+  #sensitivity th:not(:first-child), #sensitivity td { padding-left: .75rem; text-align: right; }
+  #sensitivity thead th { vertical-align: bottom; font-size: .8125rem; line-height: 1.25; }
+  #sensitivity tbody th, #sensitivity td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .warn { padding-left: .75rem; border-left: 3px solid var(--error); font-size: .925rem; }
+  #plot { position: relative; }
+  #plot svg { display: block; font: 12px system-ui, sans-serif; }
+  #plot text { fill: var(--muted); }
+  #plot .grid { stroke: var(--line); opacity: .5; }
+  #plot .axis { stroke: var(--muted); }
+  #plot .name { fill: var(--text); font: 600 13px var(--mono); }
+  #plot .region { fill: var(--accent); fill-opacity: .2; }
+  #plot .thin-region { fill: none; stroke: var(--accent); stroke-opacity: .5; stroke-width: 6; stroke-linecap: round; }
+  #plot .constraint { stroke: var(--text); stroke-opacity: .65; stroke-width: 1.5; }
+  #plot .hit { stroke: transparent; stroke-width: 14; }
+  #plot .hot .constraint { stroke-opacity: 1; stroke-width: 3; }
+  #plot .badge circle { fill: var(--surface); stroke: var(--muted); }
+  #plot .badge text { fill: var(--text); font-size: 11px; font-weight: 600; }
+  #plot .level { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; }
+  #plot .best-edge { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+  #plot .point { fill: var(--text); }
+  #plot .strip { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+  #plot .vertex { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
+  #plot .best { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  #plot .best-label { fill: var(--text); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  #tip {
+    position: absolute; z-index: 1; padding: .3rem .6rem; border-radius: 6px;
+    background: var(--text); color: var(--surface); font: .8125rem/1.4 var(--mono);
+    white-space: pre; pointer-events: none;
+  }
+  .tree-scroll { max-height: 40rem; overflow: auto; }
+  .tree-scroll svg { display: block; margin: 0 auto; font: 12px system-ui, sans-serif; }
+  .tree-scroll text { fill: var(--text); text-anchor: middle; }
+  .tree-scroll .edge { stroke: var(--muted); stroke-width: 1; }
+  .tree-scroll .edge.path { stroke: var(--accent); stroke-width: 3; }
+  .tree-scroll .branch { font: 12px var(--mono); paint-order: stroke; stroke: var(--surface); stroke-width: 9px; stroke-linejoin: round; }
+  .tree-scroll .order { fill: var(--muted); font-size: 11px; }
+  .tree-scroll .z { font-weight: 600; }
+  .node { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+  .node.integer { stroke: var(--accent); stroke-width: 2.5; }
+  .node.best { fill: var(--accent); stroke: var(--accent); }
+  .tree-scroll .best-text { fill: var(--on-accent); }
+  .node.bound { fill: var(--line); stroke: var(--line); }
+  .node.infeasible, .node.failed { stroke: var(--error); }
+  .node.open { stroke-dasharray: 3 3; }
+  .cross { stroke: var(--error); stroke-width: 1.5; }
+  .legend svg { flex: none; }
+  #tree-tip {
+    position: fixed; z-index: 2; padding: .3rem .6rem; border-radius: 6px;
+    background: var(--text); color: var(--surface); font: .8125rem/1.4 var(--mono);
+    white-space: pre; pointer-events: none;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .75rem 0 0; padding: 0; list-style: none; font-size: .875rem; }
+  .legend li { display: flex; align-items: center; gap: .45rem; }
+  .legend .num { min-width: 1.35rem; padding: 0 .3rem; border: 1px solid var(--muted); border-radius: 1rem; font-size: .75rem; font-weight: 600; text-align: center; }
+  .legend .eq { font-family: var(--mono); }
+  .key { flex: none; width: 1.35rem; }
+  .key.area { height: .9rem; background: var(--accent); opacity: .2; }
+  .key.point-key { width: .45rem; height: .45rem; border-radius: 50%; background: var(--text); }
+  .key.strip-key { border-top: 3px solid var(--text); }
+  .key.ring { width: .7rem; height: .7rem; border: 1.5px solid var(--text); border-radius: 50%; }
+  .key.dash { border-top: 2px dashed var(--accent); }
+  .key.dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Solveur de programmes linéaires</h1>
+
+  <form id="form">
+    <div class="field-head">
+      <label for="model">Programme linéaire</label>
+      <div class="examples">
+        <button type="button" data-example="wyndor" class="secondary small">Wyndor Glass</button>
+        <button type="button" data-example="farmer" class="secondary small">Fermier</button>
+        <button type="button" data-example="two" class="secondary small">Deux variables entières</button>
+        <button type="button" data-example="knapsack" class="secondary small">Sac à dos</button>
+        <button type="button" data-example="tsp" class="secondary small">TSP</button>
+      </div>
+    </div>
+    <textarea id="model" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-describedby="help"></textarea>
+    <p class="help" id="help">
+      Une contrainte par ligne, ou séparées par des virgules, avec <code>&lt;=</code>, <code>&gt;=</code> ou <code>=</code>.
+      Décimales avec un point (<code>1.5</code>). Sans <code>x &gt;= 0</code>, une variable peut être négative.
+      Pour des nombres entiers, ajoutez <code>x1, x2 entier</code> ou <code>x1 binaire</code> (0 ou 1).
+    </p>
+    <div class="actions">
+      <button type="submit">Résoudre</button>
+      <button type="button" id="open" class="secondary">Ouvrir</button>
+      <button type="button" id="save" class="secondary">Sauvegarder</button>
+      <label class="check"><input type="checkbox" id="want-sensitivity" autocomplete="off"> Rapport de sensibilité</label>
+      <input type="file" id="file" accept=".txt,text/plain" aria-label="Fichier du modèle" hidden>
+    </div>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+  <section id="sensitivity" aria-labelledby="sensitivity-title" hidden></section>
+  <section id="chart" aria-labelledby="chart-title" hidden></section>
+  <section id="tree" aria-labelledby="tree-title" hidden></section>
+</main>
+
+<script>
+// Analyse et résolution de programmes linéaires, continus ou en nombres entiers (aucune dépendance).
+// - Modèle continu : simplexe en fractions exactes, avec analyse de sensibilité.
+// - Variables entières (ou très grand modèle) : simplexe en virgule flottante et séparation et
+//   évaluation; chaque solution trouvée est vérifiée par rapport au modèle exact.
+(function () {
+  "use strict";
+
+  // ---------- Fractions exactes ----------
+  function gcd(a, b) {
+    if (a < 0n) a = -a;
+    while (b) [a, b] = [b, a % b];
+    return a;
+  }
+  class Frac {
+    constructor(n, d = 1n) {
+      if (d < 0n) { n = -n; d = -d; }
+      const g = gcd(n, d) || 1n;
+      this.n = n / g;
+      this.d = d / g;
+    }
+    static parse(s) {
+      const [i, f = ""] = s.split(".");
+      return new Frac(BigInt((i || "0") + f), 10n ** BigInt(f.length));
+    }
+    add(o) { return new Frac(this.n * o.d + o.n * this.d, this.d * o.d); }
+    sub(o) { return new Frac(this.n * o.d - o.n * this.d, this.d * o.d); }
+    mul(o) { return new Frac(this.n * o.n, this.d * o.d); }
+    div(o) { return new Frac(this.n * o.d, this.d * o.n); }
+    neg() { return new Frac(-this.n, this.d); }
+    sign() { return this.n > 0n ? 1 : this.n < 0n ? -1 : 0; }
+    toNumber() {
+      // Division entière d'abord, pour rester exact avec de très grands entiers.
+      const q = this.n / this.d, r = this.n % this.d;
+      return Number(q) + Number((r * 10n ** 18n) / this.d) / 1e18;
+    }
+    isInt() { return this.d === 1n; }
+    toString() { return this.isInt() ? `${this.n}` : `${this.n}/${this.d}`; }
+  }
+  const ZERO = new Frac(0n), ONE = new Frac(1n);
+
+  // ---------- Erreurs ----------
+  class ModelError extends Error {
+    constructor(message, line = null) {
+      super(message);
+      this.line = line;
+    }
+  }
+  const nonLinear = (why) => new ModelError(`Le problème n'est pas linéaire : ${why}`);
+
+  // ---------- Expressions linéaires ----------
+  // Une expression est { c: constante, v: Map(nom -> coefficient) }.
+  const constant = (c) => ({ c, v: new Map() });
+  const isConst = (e) => e.v.size === 0;
+  const scale = (e, k) => ({
+    c: e.c.mul(k),
+    v: new Map([...e.v].map(([n, a]) => [n, a.mul(k)])),
+  });
+  function addExpr(a, b) {
+    const v = new Map(a.v);
+    for (const [n, x] of b.v) v.set(n, (v.get(n) || ZERO).add(x));
+    return { c: a.c.add(b.c), v };
+  }
+
+  const FUNCTIONS = /^(sin|cos|tan|exp|log|ln|sqrt|abs|max|min)$/i;
+  // « x1x2 » donne deux jetons (x1, x2), donc un produit, donc une erreur.
+  const TOKEN = /\s+|(\d+(?:\.\d+)?|\.\d+)|(\p{L}+(?:_[\p{L}\d]+|\d+(?:_\d+)*)?)|([-+*/^()])/uy;
+
+  function tokenize(text) {
+    const out = [];
+    TOKEN.lastIndex = 0;
+    while (TOKEN.lastIndex < text.length) {
+      const at = TOKEN.lastIndex;
+      const m = TOKEN.exec(text);
+      if (!m) {
+        const ch = String.fromCodePoint(text.codePointAt(at));
+        if (ch === "|") throw nonLinear("la valeur absolue |…| n'est pas permise.");
+        if (ch === "√") throw nonLinear("la racine carrée n'est pas permise.");
+        throw new ModelError(`caractère inattendu « ${ch} ».`);
+      }
+      if (m[1]) out.push({ t: "num", s: m[1] });
+      else if (m[2]) out.push({ t: "id", s: m[2] });
+      else if (m[3]) out.push({ t: m[3], s: m[3] });
+    }
+    return out;
+  }
+
+  function parseExpr(text) {
+    const toks = tokenize(text);
+    let i = 0;
+    const peek = () => (toks[i] ? toks[i].t : null);
+
+    function sum() {
+      let e = product();
+      while (peek() === "+" || peek() === "-") {
+        const op = toks[i++].t;
+        const r = product();
+        e = addExpr(e, op === "-" ? scale(r, ONE.neg()) : r);
+      }
+      return e;
+    }
+
+    function multiply(a, b) {
+      if (!isConst(a) && !isConst(b)) {
+        const x = [...a.v.keys()][0], y = [...b.v.keys()][0];
+        throw nonLinear(`produit de variables (${x} × ${y}).`);
+      }
+      return isConst(a) ? scale(b, a.c) : scale(a, b.c);
+    }
+
+    function product() {
+      let e = unary();
+      for (;;) {
+        const t = peek();
+        if (t === "*") {
+          i++;
+          e = multiply(e, unary());
+        } else if (t === "/") {
+          i++;
+          const r = unary();
+          if (!isConst(r)) throw nonLinear(`division par une variable (${[...r.v.keys()][0]}).`);
+          if (!r.c.sign()) throw new ModelError("division par zéro.");
+          e = scale(e, ONE.div(r.c));
+        } else if (t === "id" || t === "(") {
+          e = multiply(e, power()); // multiplication implicite : 3x1, 2(x1 + x2)
+        } else if (t === "num") {
+          throw new ModelError(`opérateur manquant entre « ${toks[i - 1].s} » et « ${toks[i].s} ».`);
+        } else return e;
+      }
+    }
+
+    function unary() {
+      if (peek() === "+") { i++; return unary(); }
+      if (peek() === "-") { i++; return scale(unary(), ONE.neg()); }
+      return power();
+    }
+
+    function power() {
+      const base = atom();
+      if (peek() !== "^") return base;
+      i++;
+      const ex = unary();
+      if (!isConst(ex)) throw nonLinear("variable en exposant.");
+      if (!isConst(base)) {
+        if (ex.c.toString() === "1") return base;
+        throw nonLinear(`puissance d'une variable (${[...base.v.keys()][0]}^${ex.c}).`);
+      }
+      if (!ex.c.isInt() || ex.c.n < 0n || ex.c.n > 100n)
+        throw new ModelError("les exposants doivent être des entiers entre 0 et 100.");
+      return constant(new Frac(base.c.n ** ex.c.n, base.c.d ** ex.c.n));
+    }
+
+    function atom() {
+      const t = toks[i++];
+      if (!t) throw new ModelError(toks.length
+        ? `expression incomplète après « ${toks[toks.length - 1].s} ».`
+        : "expression vide.");
+      if (t.t === "num") return constant(Frac.parse(t.s));
+      if (t.t === "id") {
+        if (FUNCTIONS.test(t.s)) throw nonLinear(`la fonction « ${t.s} » n'est pas permise.`);
+        return { c: ZERO, v: new Map([[t.s, ONE]]) };
+      }
+      if (t.t === "(") {
+        const e = sum();
+        if (peek() !== ")") throw new ModelError("parenthèse fermante manquante.");
+        i++;
+        return e;
+      }
+      throw new ModelError(`« ${t.s} » est mal placé.`);
+    }
+
+    const e = sum();
+    if (i < toks.length) throw new ModelError(`« ${toks[i].s} » est mal placé.`);
+    return e;
+  }
+
+  // ---------- Analyse du modèle ----------
+  const SENSE = /^\s*(max|min)(?:imi[sz]er?|imize)?(?!\p{L})\s*:?/iu;
+  const SUBJECT = /^\s*(?:s\.\s?[aàct]\.|(?:s\.?\s?[aàct]|sous(?:\s+les)?\s+contraintes|sujet\s+[aà]|subject\s+to|such\s+that)(?=[\s:]|$))\s*:?/iu;
+
+  function normalize(text) {
+    return text
+      .replace(/\r\n?/g, "\n")
+      .replace(/[−–—]/g, "-")
+      .replace(/[×·⋅]/g, "*")
+      .replace(/≤|⩽|=</g, "<=")
+      .replace(/≥|⩾|=>/g, ">=")
+      .replace(/==/g, "=")
+      .replace(/[^\S\n]*(?:∈|\bin\b|\bdans\b)[^\S\n]*\{\s*0\s*[,;]\s*1\s*\}/gi, " binaire")
+      .replace(/[^\S\n]*(?:∈|\bin\b|\bdans\b)[^\S\n]*[Zℤ](?![\p{L}\d_])/giu, " entier")
+      .replace(/[^\S\n]*(?:∈|\bin\b|\bdans\b)[^\S\n]*[Nℕ](?![\p{L}\d_])/giu, " naturel")
+      .replace(/²/g, "^2")
+      .replace(/³/g, "^3");
+  }
+
+  const BARE_VAR = /^\s*\p{L}[\p{L}\d_]*\s*$/u;
+
+  // Déclarations : « x1, x2 entier », « entier x1, x2 », « x1 ∈ {0,1} », « x1, x2 >= 0 et entiers »
+  const KIND = "entiers?|enti[eè]res?|integers?|int|naturels?|binaires?|binary|binaries|bin";
+  const KIND_FIRST = new RegExp(`^\\s*(${KIND})(?:\\s*:\\s*|\\s+)(?=\\S)([^<>=]*)$`, "iu");
+  const KIND_LAST = new RegExp(`^(|.*?[\\s,])(?:(?:est|sont|et|and)\\s+)*(${KIND})\\s*\\.?\\s*$`, "iu");
+  const kindOf = (word) => (/^bin/i.test(word) ? "bin" : /^nat/i.test(word) ? "nat" : "int");
+
+  function parseConstraint(text) {
+    if (/≠|!=|<>/.test(text)) throw new ModelError("« ≠ » n'est pas permis; utilisez <=, >= ou =.");
+    const strict = text.match(/<(?!=)|>(?!=)/);
+    if (strict) throw new ModelError(`inégalité stricte « ${strict[0]} » non permise; utilisez « ${strict[0]}= ».`);
+    const parts = text.split(/(<=|>=|=)/);
+    if (parts.length === 1)
+      throw new ModelError(`il manque <=, >= ou = dans « ${text.trim()} ». (Pour les décimales, utilisez un point : 1.5 et non 1,5.)`);
+    if (parts.length > 5) throw new ModelError("trop de signes de comparaison dans la contrainte.");
+    if (parts.length === 5 && (parts[1] !== parts[3] || parts[1] === "="))
+      throw new ModelError("une double inégalité doit avoir la forme a <= x <= b ou a >= x >= b.");
+    const exprs = [];
+    for (let k = 0; k < parts.length; k += 2) {
+      if (!parts[k].trim())
+        throw new ModelError(`il manque une expression ${k === 0 ? `avant « ${parts[1]} »` : `après « ${parts[k - 1]} »`}.`);
+      exprs.push(parseExpr(parts[k]));
+    }
+    if (exprs.every(isConst)) throw new ModelError(`aucune variable dans « ${text.trim()} ».`);
+    const out = [];
+    for (let k = 0; k + 1 < exprs.length; k++) {
+      const d = addExpr(exprs[k], scale(exprs[k + 1], ONE.neg()));
+      let v = d.v, op = parts[2 * k + 1], b = d.c.neg();
+      const coefs = [...v.values()].filter((a) => a.n);
+      if (coefs.length && coefs.every((a) => a.sign() < 0)) { // « -x <= 0 » devient « x >= 0 »
+        v = scale(d, ONE.neg()).v;
+        b = b.neg();
+        op = op === "<=" ? ">=" : op === ">=" ? "<=" : "=";
+      }
+      out.push({ v, op, b });
+    }
+    return out;
+  }
+
+  // Retourne { errors: [{line, message}] } ou { sense, objective, constraints, vars }.
+  function parseModel(source) {
+    const lines = normalize(source).split("\n");
+    const errors = [];
+    const attempt = (line, fn) => {
+      try { return fn(); } catch (e) {
+        if (!(e instanceof ModelError)) throw e;
+        errors.push({ line, message: e.message });
+        return null;
+      }
+    };
+    const fail = (line, message) => ({ errors: [{ line, message }] });
+
+    const first = lines.findIndex((l) => l.trim());
+    if (first < 0) return fail(null, "Le modèle est vide. Entrez un programme linéaire.");
+    const m = lines[first].match(SENSE);
+    if (!m) return fail(first + 1, "le modèle doit commencer par « max » ou « min », suivi de la fonction objectif.");
+    const sense = m[1].toLowerCase();
+
+    const st = lines.findIndex((l, k) => k > first && SUBJECT.test(l));
+    if (st < 0) return fail(null, "Il manque la ligne « s.a. » (sujet à) entre l'objectif et les contraintes.");
+
+    // Objectif (peut s'étendre sur plusieurs lignes, jusqu'à « s.a. »)
+    const objText = [lines[first].slice(m[0].length), ...lines.slice(first + 1, st)]
+      .join(" ")
+      .replace(/^\s*\p{L}[\p{L}\d_]*\s*=(?!=)/u, ""); // « z = » facultatif
+    const objective = attempt(first + 1, () => {
+      if (!objText.trim()) throw new ModelError("la fonction objectif est vide.");
+      if (/[<>=]/.test(objText))
+        throw new ModelError("la fonction objectif ne doit pas contenir de comparaison. Les contraintes vont après « s.a. ».");
+      if (objText.includes(","))
+        throw new ModelError("virgule inattendue dans l'objectif. Pour les décimales, utilisez un point (1.5).");
+      const e = parseExpr(objText);
+      if (isConst(e)) throw new ModelError("la fonction objectif ne contient aucune variable.");
+      return e;
+    });
+
+    // Contraintes : une par ligne, ou séparées par des virgules
+    const constraints = [];
+    const declared = new Map(); // nom -> { kind, line }
+    const declare = (raw, kind, line) => {
+      const name = raw.trim(), e = parseExpr(name);
+      if (e.v.size !== 1 || e.c.n || !e.v.has(name) || e.v.get(name).toString() !== "1")
+        throw new ModelError(`« ${name} » n'est pas un nom de variable valide dans une déclaration.`);
+      if (declared.get(name)?.kind !== "bin") declared.set(name, { kind, line });
+    };
+    let found = false;
+    for (let k = st; k < lines.length; k++) {
+      let text = k === st ? lines[k].replace(SUBJECT, "") : lines[k];
+      const first = text.match(KIND_FIRST);
+      if (first) text = `${first[2]} ${first[1]}`; // « entier x1, x2 » équivaut à « x1, x2 entier »
+      text = text.replace(/^\s*[\p{L}\d_]+\s*:/u, ""); // étiquette « c1: » facultative
+      if (!text.trim()) continue;
+      found = true;
+      const pieces = text.split(/[,;]/);
+      if (pieces.length > 1 && !pieces[pieces.length - 1].trim()) pieces.pop(); // virgule finale
+      let pending = []; // pour la forme « x1, x2 >= 0 »
+      pieces.forEach((piece, p) => {
+        if (BARE_VAR.test(piece) && p < pieces.length - 1) { pending.push(piece); return; }
+        attempt(k + 1, () => {
+          if (!piece.trim()) throw new ModelError("contrainte vide entre deux virgules.");
+          const group = pending;
+          pending = [];
+          const decl = piece.match(KIND_LAST);
+          if (decl) {
+            const kind = kindOf(decl[2]), rest = decl[1];
+            if (!/[<>=]/.test(rest)) {
+              const names = [...group, ...rest.split(/\s+(?:(?:et|and)\s+)?/).filter(Boolean)];
+              if (!names.length) throw new ModelError(`indiquez les variables à déclarer, par exemple « x1, x2 ${decl[2]} ».`);
+              names.forEach((name) => declare(name, kind, k + 1));
+              return;
+            }
+            const left = rest.match(/^[^<>=]*/)[0];
+            if (!BARE_VAR.test(left))
+              throw new ModelError("écrivez la déclaration des variables sur sa propre ligne, par exemple « x1, x2 entier ».");
+            [...group, left].forEach((name) => declare(name, kind, k + 1));
+            piece = rest;
+          }
+          const cs = parseConstraint(piece);
+          if (group.length) {
+            const g = piece.match(/^([^<>=]*)([<>=].*)$/s);
+            if (!g || !BARE_VAR.test(g[1]))
+              throw new ModelError(`il manque <=, >= ou = après « ${group[0].trim()} ».`);
+            for (const name of group) constraints.push(...parseConstraint(name + g[2]));
+          }
+          constraints.push(...cs);
+        });
+      });
+    }
+    if (!found) errors.push({ line: st + 1, message: "aucune contrainte après « s.a. »." });
+    if (errors.length) return { errors };
+
+    const vars = [...new Set([objective, ...constraints].flatMap((e) => [...e.v.keys()]))];
+    // Déclarations des variables entières
+    for (const [name, { line }] of declared) {
+      if (!vars.includes(name)) return fail(line, `« ${name} » est déclarée, mais n'apparaît ni dans l'objectif ni dans les contraintes.`);
+    }
+    // Fautes de frappe probables
+    const lower = new Map();
+    for (const n of vars) {
+      const other = lower.get(n.toLowerCase());
+      if (other) return fail(null, `Les variables « ${other} » et « ${n} » ne diffèrent que par la casse. Utilisez la même écriture partout.`);
+      lower.set(n.toLowerCase(), n);
+    }
+    for (const n of vars) {
+      if (/^\p{L}{2,}$/u.test(n) && [...n].every((c) => vars.includes(c)))
+        return fail(null, `« ${n} » ressemble à un produit de variables (${[...n].join(" × ")}), ce qui n'est pas linéaire. Si c'est une variable distincte, renommez-la.`);
+    }
+    const kinds = new Map();
+    for (const [name, { kind }] of declared) {
+      kinds.set(name, kind === "bin" ? "bin" : "int");
+      if (kind !== "int") constraints.push(...parseConstraint(`${name} >= 0`));
+      if (kind === "bin") constraints.push(...parseConstraint(`${name} <= 1`));
+    }
+    return { sense, objective, constraints, vars, kinds };
+  }
+
+  // ---------- Simplexe exact en deux phases (règle de Bland) ----------
+  let exactPivots = 0; // pivots de la résolution en cours
+  function pivot(T, basis, r, c) {
+    exactPivots++;
+    const p = T[r][c];
+    T[r] = T[r].map((x) => (x.n ? x.div(p) : x));
+    T.forEach((row, i) => {
+      if (i === r || !row[c].n) return;
+      const f = row[c];
+      T[i] = row.map((x, j) => (T[r][j].n ? x.sub(f.mul(T[r][j])) : x));
+    });
+    if (r < basis.length) basis[r] = c;
+  }
+
+  // Ligne sortante pour la colonne c, ou -1 si aucune limite.
+  function ratioTest(T, basis, c) {
+    let best = -1, ratio = null;
+    for (let i = 0; i < basis.length; i++) {
+      if (T[i][c].sign() <= 0) continue;
+      const q = T[i][T[i].length - 1].div(T[i][c]);
+      const cmp = ratio ? q.sub(ratio).sign() : -1;
+      if (cmp < 0 || (cmp === 0 && basis[i] < basis[best])) { best = i; ratio = q; }
+    }
+    return best;
+  }
+
+  // La dernière ligne de T contient les coûts réduits (maximisation : négatif = améliorant).
+  function optimize(T, basis, ncols) {
+    for (;;) {
+      const z = T[T.length - 1];
+      let c = 0;
+      while (c < ncols && z[c].sign() >= 0) c++;
+      if (c === ncols) return true;
+      const r = ratioTest(T, basis, c);
+      if (r < 0) return false;
+      pivot(T, basis, r, c);
+    }
+  }
+
+  function objectiveRow(T, basis, cost, width) {
+    let z = Array.from({ length: width }, (_, j) => (cost[j] || ZERO).neg());
+    basis.forEach((b, i) => {
+      const k = cost[b] || ZERO;
+      if (k.n) z = z.map((x, j) => x.add(k.mul(T[i][j])));
+    });
+    return z;
+  }
+
+  function solveExact({ sense, objective, constraints, vars }) {
+    // « x >= 0 » devient une borne; les autres variables sont libres (x = x⁺ - x⁻).
+    // « x >= 2 » reste une contrainte ordinaire, pour que son analyse de sensibilité soit exacte.
+    const nonneg = new Set(), positive = new Set();
+    const rows = constraints.filter((k) => {
+      const terms = [...k.v].filter(([, a]) => a.n);
+      if (terms.length !== 1 || k.op === "=") return true;
+      const [name, a] = terms[0];
+      const isLower = (k.op === ">=") === (a.sign() > 0);
+      const bound = k.b.div(a);
+      if (!isLower || bound.sign() < 0) return true;
+      positive.add(name);
+      if (bound.sign() > 0) return true;
+      nonneg.add(name);
+      return false;
+    });
+    const free = vars.filter((n) => !positive.has(n));
+
+    const cols = []; // colonnes structurelles : { name, s: ±1 }
+    for (const name of vars) {
+      cols.push({ name, s: ONE });
+      if (!nonneg.has(name)) cols.push({ name, s: ONE.neg() });
+    }
+
+    const m = rows.length, n = cols.length;
+    const flipped = []; // lignes multipliées par -1
+    const std = rows.map((k, i) => {
+      let a = cols.map((c) => (k.v.get(c.name) || ZERO).mul(c.s));
+      let { b, op } = k;
+      if (b.sign() < 0 || (b.sign() === 0 && op === ">=")) {
+        flipped[i] = true;
+        a = a.map((x) => x.neg());
+        b = b.neg();
+        op = op === "<=" ? ">=" : op === ">=" ? "<=" : "=";
+      }
+      return { a, b, op };
+    });
+    const nSlack = std.filter((r) => r.op !== "=").length;
+    const nArt = std.filter((r) => r.op !== "<=").length;
+    const real = n + nSlack, width = real + nArt + 1;
+    let s = n, t = real;
+    let basis = [];
+    let T = std.map(({ a, b, op }) => {
+      const row = [...a, ...Array(width - n).fill(ZERO)];
+      row[width - 1] = b;
+      if (op !== "=") row[s] = op === "<=" ? ONE : ONE.neg();
+      if (op === "<=") basis.push(s);
+      else { row[t] = ONE; basis.push(t++); }
+      if (op !== "=") s++;
+      return row;
+    });
+    const unit = [...basis]; // colonne identité de chaque ligne : elle donnera B⁻¹
+    const rhs = width - 1;
+
+    // Phase 1 : trouver une solution réalisable
+    if (nArt) {
+      const cost = [];
+      for (let j = real; j < width - 1; j++) cost[j] = ONE.neg();
+      T.push(objectiveRow(T, basis, cost, width));
+      optimize(T, basis, width - 1);
+      if (T[m][width - 1].sign() < 0) return { status: "infeasible", free };
+      T.pop();
+      // Sortir les variables artificielles de la base. Celles qui restent (contraintes
+      // redondantes) valent 0 et leur ligne est nulle : elles ne gênent pas la phase 2.
+      for (let i = 0; i < m; i++) {
+        if (basis[i] < real) continue;
+        const c = T[i].findIndex((x, j) => j < real && x.n);
+        if (c >= 0) pivot(T, basis, i, c);
+      }
+    }
+
+    // Phase 2 : optimiser le vrai objectif
+    const sgn = sense === "max" ? ONE : ONE.neg();
+    const cost = cols.map((c) => (objective.v.get(c.name) || ZERO).mul(c.s).mul(sgn));
+    T.push(objectiveRow(T, basis, cost, width));
+    if (!optimize(T, basis, real)) return { status: "unbounded", free };
+
+    const values = new Map(vars.map((v) => [v, ZERO]));
+    basis.forEach((b, i) => {
+      if (b < n) values.set(cols[b].name, values.get(cols[b].name).add(cols[b].s.mul(T[i][rhs])));
+    });
+    let value = objective.c;
+    for (const [name, a] of objective.v) value = value.add(a.mul(values.get(name)));
+
+    const sensitivity = analyze();
+    return { status: "optimal", value, values, free, sensitivity, multiple: hasOtherOptimum(T, basis, cols, real) };
+
+    // Analyse de sensibilité : lue directement dans le tableau final.
+    function analyze() {
+      const z = T[m];
+      const isFree = (j) => j < n && !nonneg.has(cols[j].name);
+
+      const variables = vars.map((name) => {
+        const own = cols.flatMap((c, j) => (c.name === name ? [j] : []));
+        const inBasis = basis.flatMap((b, i) => (own.includes(b) ? [i] : []));
+        // Effet sur chaque coût réduit d'une hausse du coefficient de la variable
+        const pairs = [];
+        for (let j = 0; j < real; j++) {
+          if (basis.includes(j)) continue;
+          let rate = own.includes(j) ? cols[j].s.neg() : ZERO;
+          for (const i of inBasis) rate = rate.add(cols[basis[i]].s.mul(T[i][j]));
+          pairs.push([z[j], rate.mul(sgn)]);
+        }
+        return {
+          name,
+          value: values.get(name),
+          coef: objective.v.get(name) || ZERO,
+          reducedCost: isFree(own[0]) ? ZERO : z[own[0]].mul(sgn).neg(),
+          ...allowed(pairs),
+        };
+      });
+
+      const report = rows.map((k, i) => {
+        const f = flipped[i] ? ONE.neg() : ONE, col = unit[i];
+        // Effet sur chaque variable de base d'une hausse du membre droit
+        const pairs = [];
+        basis.forEach((b, r) => {
+          const rate = T[r][col].mul(f);
+          if (isFree(b)) return; // une variable libre peut changer de signe
+          pairs.push([T[r][rhs], rate]);
+          if (b >= real) pairs.push([ZERO, rate.neg()]); // une artificielle doit rester à 0
+        });
+        let lhs = ZERO;
+        for (const [name, a] of k.v) lhs = lhs.add(a.mul(values.get(name)));
+        const gap = lhs.sub(k.b);
+        return {
+          constraint: k,
+          lhs,
+          slack: gap.sign() < 0 ? gap.neg() : gap,
+          dual: z[col].mul(f).mul(sgn),
+          ...allowed(pairs),
+        };
+      });
+
+      const degenerate = basis.some((b, i) => !T[i][rhs].n && !isFree(b));
+      return { variables, constraints: report, degenerate };
+    }
+  }
+
+  // Plus grandes variations d telles que v + d·taux >= 0 pour chaque paire (null = sans limite).
+  function allowed(pairs) {
+    let up = null, down = null;
+    for (const [v, rate] of pairs) {
+      if (!rate.n) continue;
+      const limit = v.div(rate.sign() > 0 ? rate : rate.neg());
+      if (rate.sign() > 0) { if (!down || limit.sub(down).sign() < 0) down = limit; }
+      else if (!up || limit.sub(up).sign() < 0) up = limit;
+    }
+    return { up, down };
+  }
+
+  // Vrai seulement si l'on peut se déplacer vers un autre point optimal.
+  function hasOtherOptimum(T, basis, cols, real) {
+    const z = T[T.length - 1];
+    for (let c = 0; c < real; c++) {
+      if (z[c].n || basis.includes(c)) continue;
+      const r = ratioTest(T, basis, c);
+      if (r >= 0 && !T[r][T[r].length - 1].n) continue; // déplacement nul
+      const move = new Map();
+      const bump = (j, d) => {
+        if (j < cols.length) move.set(cols[j].name, (move.get(cols[j].name) || ZERO).add(cols[j].s.mul(d)));
+      };
+      bump(c, ONE);
+      basis.forEach((b, i) => bump(b, T[i][c].neg()));
+      if ([...move.values()].some((d) => d.n)) return true;
+    }
+    return false;
+  }
+
+  // ---------- Simplexe à variables bornées (tableau dense, virgule flottante) ----------
+  // Minimise c·x sous A·x + s = b et lo <= (x, s) <= hi. Le tableau est conservé d'un appel à
+  // l'autre : après un changement de bornes, le simplexe dual repart de la base précédente.
+  const EPS = 1e-9, FEAS = 1e-7;
+
+  class Simplex {
+    // rows : [{ terms: [[colonne, coefficient]], b, op }]
+    constructor(n, cost, rows) {
+      this.n = n;
+      this.m = rows.length;
+      this.N = n + this.m;
+      this.W = this.N + 1; // dernière colonne : B⁻¹b
+      this.rows = rows;
+      this.cost = new Float64Array(this.N);
+      this.cost.set(cost);
+      this.lo = new Float64Array(this.N);
+      this.hi = new Float64Array(this.N);
+      rows.forEach(({ op }, i) => { // bornes des variables d'écart
+        this.lo[n + i] = op === ">=" ? -Infinity : 0;
+        this.hi[n + i] = op === "<=" ? Infinity : 0;
+      });
+      this.x = new Float64Array(this.N);
+      this.basis = Int32Array.from(rows, (_, i) => n + i);
+      this.nz = new Int32Array(this.W);
+      this.steps = 0; // pivots du simplexe, sans ceux de rebuild()
+      this.rebuild();
+    }
+
+    // Recalcule le tableau à partir des données, pour effacer les erreurs d'arrondi accumulées.
+    rebuild() {
+      const { n, m, W } = this, T = this.T = new Float64Array((m + 1) * W);
+      this.rows.forEach(({ terms, b }, i) => {
+        for (const [j, a] of terms) T[i * W + j] = a;
+        T[i * W + n + i] = 1;
+        T[i * W + W - 1] = b;
+      });
+      const wanted = [...this.basis];
+      this.basis.fill(-1);
+      // Les variables d'écart déjà en place n'exigent aucun pivot
+      const rest = wanted.filter((q) => {
+        if (q < n) return true;
+        this.basis[q - n] = q;
+        return false;
+      });
+      for (const q of rest) {
+        let r = -1, big = 1e-10;
+        for (let i = 0; i < m; i++) {
+          const a = Math.abs(T[i * W + q]);
+          if (this.basis[i] < 0 && a > big) { big = a; r = i; }
+        }
+        if (r >= 0) this.pivot(r, q);
+      }
+      for (let i = 0; i < m; i++) { // base singulière : compléter avec une variable d'écart
+        if (this.basis[i] >= 0) continue;
+        for (let j = n; j < this.N; j++) {
+          if (!this.basis.includes(j) && Math.abs(T[i * W + j]) > 1e-7) { this.pivot(i, j); break; }
+        }
+      }
+      this.pivots = 0;
+      this.price();
+    }
+
+    // Ligne des coûts réduits
+    price() {
+      const { T, W, m, N, cost, basis } = this, z = m * W;
+      for (let j = 0; j < N; j++) T[z + j] = cost[j];
+      for (let i = 0; i < m; i++) {
+        const c = cost[basis[i]];
+        if (c) for (let j = 0, o = i * W; j < N; j++) T[z + j] -= c * T[o + j];
+      }
+      for (const b of basis) T[z + b] = 0;
+    }
+
+    pivot(r, q) {
+      const { T, W, m, nz } = this, o = r * W, p = T[o + q];
+      let count = 0;
+      for (let j = 0; j < W; j++) {
+        if (T[o + j] === 0) continue;
+        const v = T[o + j] / p;
+        if (Math.abs(v) < 1e-13) T[o + j] = 0;
+        else { T[o + j] = v; nz[count++] = j; }
+      }
+      for (let i = 0; i <= m; i++) {
+        const f = T[i * W + q];
+        if (i === r || f === 0) continue;
+        const k = i * W;
+        for (let t = 0; t < count; t++) T[k + nz[t]] -= f * T[o + nz[t]];
+        T[k + q] = 0;
+      }
+      T[o + q] = 1;
+      this.basis[r] = q;
+      this.pivots++;
+    }
+
+    // Déplace la variable hors base q de `step`, et fait sortir la variable de la ligne r (si r >= 0).
+    move(q, step, r, target) {
+      const { T, W, m, x, basis } = this;
+      if (step) for (let i = 0; i < m; i++) {
+        const a = T[i * W + q];
+        if (a !== 0) x[basis[i]] -= a * step;
+      }
+      x[q] += step;
+      if (r >= 0) {
+        x[basis[r]] = target;
+        this.pivot(r, q);
+        this.steps++;
+      }
+    }
+
+    objective() {
+      let z = 0;
+      for (let j = 0; j < this.n; j++) z += this.cost[j] * this.x[j];
+      return z;
+    }
+
+    // Résout avec les bornes données; s'arrête dès que l'objectif dépasse `cutoff`.
+    solve(lo, hi, cutoff = Infinity) {
+      if (this.pivots > 2000) this.rebuild();
+      const { n, m, N, W, x, basis } = this;
+      for (let j = 0; j < n; j++) if (lo[j] > hi[j]) return "infeasible";
+      this.lo.set(lo);
+      this.hi.set(hi);
+      const inBasis = this.inBasis = new Uint8Array(N);
+      for (const b of basis) inBasis[b] = 1;
+      let dualFeasible = true;
+      const z = m * W;
+      for (let j = 0; j < N; j++) {
+        if (inBasis[j]) continue;
+        const d = this.T[z + j], l = this.lo[j], u = this.hi[j];
+        const down = l > -Infinity, top = u < Infinity;
+        if ((d > EPS && !down) || (d < -EPS && !top)) dualFeasible = false;
+        x[j] = d < -EPS && top ? u : down ? l : top ? u : 0;
+      }
+      for (let i = 0; i < m; i++) {
+        let v = this.T[i * W + W - 1];
+        for (let j = 0, o = i * W; j < N; j++) if (x[j] !== 0 && !inBasis[j]) v -= this.T[o + j] * x[j];
+        x[basis[i]] = v;
+      }
+      if (!dualFeasible) {
+        // Phase 1 : coûts provisoires, réalisables pour le dual, afin d'obtenir une solution réalisable
+        let seed = 1;
+        for (let j = 0; j < N; j++) {
+          seed = (seed * 16807) % 2147483647;
+          const free = this.lo[j] === -Infinity && this.hi[j] === Infinity;
+          this.T[z + j] = inBasis[j] || free ? 0 : (x[j] === this.lo[j] ? 1 : -1) * (1 + seed / 2147483647);
+        }
+        const status = this.dual(Infinity);
+        this.price();
+        if (status !== "ok") return status;
+      } else {
+        const status = this.dual(cutoff);
+        if (status !== "ok") return status;
+      }
+      return this.primal();
+    }
+
+    dual(cutoff) {
+      const { m, N, W, x, lo, hi, basis, inBasis } = this, z = m * W;
+      let value = cutoff < Infinity ? this.objective() : 0;
+      for (let iter = 0; iter < 20 * (m + N) + 1000; iter++) {
+        const T = this.T;
+        let r = -1, worst = FEAS, rising = false;
+        for (let i = 0; i < m; i++) {
+          const b = basis[i], under = lo[b] - x[b], over = x[b] - hi[b];
+          if (under > worst) { worst = under; r = i; rising = true; }
+          if (over > worst) { worst = over; r = i; rising = false; }
+        }
+        if (r < 0) return "ok";
+        // Variable entrante : plus petit rapport, avec tolérance, puis plus grand pivot
+        const o = r * W;
+        const usable = (j) => {
+          const a = T[o + j];
+          if (inBasis[j] || Math.abs(a) < EPS) return false;
+          return (a < 0) === rising ? x[j] < hi[j] : x[j] > lo[j];
+        };
+        let limit = Infinity;
+        for (let j = 0; j < N; j++) {
+          if (T[o + j] !== 0 && usable(j)) limit = Math.min(limit, (Math.abs(T[z + j]) + EPS) / Math.abs(T[o + j]));
+        }
+        if (limit === Infinity) return "infeasible";
+        let q = -1, big = 0;
+        for (let j = 0; j < N; j++) {
+          const a = Math.abs(T[o + j]);
+          if (a > big && usable(j) && Math.abs(T[z + j]) / a <= limit) { big = a; q = j; }
+        }
+        value += (Math.abs(T[z + q]) / big) * worst;
+        if (value > cutoff) return "cutoff";
+        const out = basis[r], target = rising ? lo[out] : hi[out];
+        inBasis[out] = 0;
+        inBasis[q] = 1;
+        this.move(q, (x[out] - target) / T[o + q], r, target);
+      }
+      return "failed";
+    }
+
+    primal() {
+      const { m, N, W, x, lo, hi, basis, inBasis } = this, z = m * W;
+      let stalled = 0;
+      for (let iter = 0; iter < 20 * (m + N) + 1000; iter++) {
+        const T = this.T, bland = stalled > 100;
+        let q = -1, best = EPS * 10;
+        for (let j = 0; j < N; j++) {
+          const d = T[z + j];
+          if (inBasis[j] || Math.abs(d) <= best || !(d < 0 ? x[j] < hi[j] : x[j] > lo[j])) continue;
+          q = j;
+          if (bland) break;
+          best = Math.abs(d);
+        }
+        if (q < 0) return "optimal";
+        const dir = T[z + q] < 0 ? 1 : -1;
+        let r = -1, step = hi[q] - lo[q], target = 0, big = 0;
+        for (let i = 0; i < m; i++) {
+          const a = T[i * W + q] * dir;
+          if (Math.abs(a) < EPS) continue;
+          const b = basis[i], bound = a > 0 ? lo[b] : hi[b];
+          if (Math.abs(bound) === Infinity) continue;
+          const t = Math.max(0, (x[b] - bound) / a);
+          const tie = r >= 0 && Math.abs(t - step) <= 1e-12;
+          if (tie ? (bland ? b < basis[r] : Math.abs(a) > big) : t < step) {
+            step = t; r = i; target = bound; big = Math.abs(a);
+          }
+        }
+        if (step === Infinity) return "unbounded";
+        stalled = step > 1e-12 ? 0 : stalled + 1;
+        if (r >= 0) { inBasis[basis[r]] = 0; inBasis[q] = 1; }
+        this.move(q, dir * step, r, target);
+      }
+      return "failed";
+    }
+  }
+
+  // Fraction simple la plus proche (fractions continues), pour afficher 5/2 plutôt que 2.4999999999.
+  function toFrac(x) {
+    const tol = 1e-9 * (1 + Math.abs(x));
+    let [p0, q0, p1, q1] = [0, 1, 1, 0], y = x;
+    for (let k = 0; k < 20; k++) {
+      const a = Math.floor(y + 1e-12);
+      [p0, q0, p1, q1] = [p1, q1, a * p1 + p0, a * q1 + q0];
+      if (q1 > 1e6 || Math.abs(p1) > 2 ** 53) break;
+      if (Math.abs(x - p1 / q1) <= tol) return new Frac(BigInt(p1), BigInt(q1));
+      y = 1 / (y - a);
+    }
+    return new Frac(BigInt(Math.round(x * 1e9)), 10n ** 9n);
+  }
+
+  // ---------- Séparation et évaluation (branch and bound) ----------
+  function floor(f) {
+    const q = f.n / f.d;
+    return new Frac(f.n < 0n && f.n % f.d ? q - 1n : q);
+  }
+  const ceil = (f) => floor(f.neg()).neg();
+
+  // Plus grand pas s tel que toute combinaison entière des coefficients soit un multiple de s.
+  function stepOf(coefs) {
+    let n = 0n, d = 1n;
+    for (const a of coefs) {
+      n = gcd(n * a.d, (a.n < 0n ? -a.n : a.n) * d);
+      d *= a.d;
+      const g = gcd(n, d);
+      n /= g;
+      d /= g;
+    }
+    return new Frac(n, d);
+  }
+
+  // Si toutes les variables d'une contrainte sont entières, son membre droit peut être arrondi
+  // (2x + 2y <= 5 devient 2x + 2y <= 4). Retourne null si une égalité est impossible.
+  function roundRows(constraints, kinds) {
+    const out = [];
+    for (const k of constraints) {
+      const terms = [...k.v].filter(([, a]) => a.n);
+      if (!terms.length || !terms.every(([name]) => kinds.has(name))) { out.push(k); continue; }
+      const step = stepOf(terms.map(([, a]) => a));
+      const q = k.b.div(step);
+      if (k.op === "=" && !q.isInt()) return null;
+      out.push({ ...k, b: (k.op === "<=" ? floor(q) : k.op === ">=" ? ceil(q) : q).mul(step) });
+    }
+    return out;
+  }
+
+  // Sépare les contraintes à une variable (bornes) des autres, en nombres flottants.
+  // Retourne null si une contrainte sans variable est fausse.
+  function compile({ sense, objective, vars }, constraints) {
+    const index = new Map(vars.map((name, j) => [name, j]));
+    const lo = vars.map(() => -Infinity), hi = vars.map(() => Infinity), rows = [];
+    for (const { v, op, b } of constraints) {
+      const terms = [...v].filter(([, a]) => a.n);
+      if (!terms.length) {
+        if (op === "<=" ? b.sign() < 0 : op === ">=" ? b.sign() > 0 : b.n) return null;
+      } else if (terms.length === 1) {
+        const [name, a] = terms[0], j = index.get(name), limit = b.div(a).toNumber();
+        const lower = (op === ">=") === (a.sign() > 0);
+        if (op === "=" || lower) lo[j] = Math.max(lo[j], limit);
+        if (op === "=" || !lower) hi[j] = Math.min(hi[j], limit);
+      } else {
+        const coefs = terms.map(([name, a]) => [index.get(name), a.toNumber()]);
+        const size = Math.max(...coefs.map(([, a]) => Math.abs(a)));
+        rows.push({ terms: coefs.map(([j, a]) => [j, a / size]), b: b.toNumber() / size, op });
+      }
+    }
+    const sign = sense === "max" ? -1 : 1; // en interne, on minimise toujours
+    const cost = vars.map((name) => sign * (objective.v.get(name) || ZERO).toNumber());
+    return { lo, hi, engine: new Simplex(vars.length, cost, rows) };
+  }
+
+  const TREE_LIMIT = 200; // nœuds conservés pour le dessin de l'arbre
+
+  // Asynchrone : rend la main régulièrement pour que la page reste utilisable.
+  // `control.stop = true` arrête la recherche et garde la meilleure solution trouvée.
+  async function solveMip(model, control, onProgress) {
+    const { sense, objective, constraints, vars, kinds } = model;
+    const sign = sense === "max" ? -1 : 1;
+    let nodes = 1, best = null, bestZ = Infinity, tree = null, search = null;
+    const evaluate = (values) => {
+      let z = objective.c;
+      for (const [name, a] of objective.v) if (a.n) z = z.add(a.mul(values.get(name)));
+      return z;
+    };
+    const original = compile(model, constraints);
+    const relaxed = { status: original ? original.engine.solve(original.lo, original.hi) : "infeasible" };
+    if (relaxed.status === "optimal") {
+      relaxed.values = new Map(vars.map((name, j) => [name, toFrac(original.engine.x[j])]));
+      relaxed.value = evaluate(relaxed.values);
+    }
+    const free = original ? vars.filter((_, j) => original.lo[j] < 0) : [];
+    const finish = (status, extra) => ({ status, sense, model, relaxed, free, nodes, tree, pivots: search ? search.steps : 0, ...best, ...extra });
+    if (relaxed.status === "failed") return finish("stopped", { numeric: true });
+    if (relaxed.status !== "optimal") return finish(relaxed.status);
+    const rows = roundRows(constraints, kinds);
+    const root = rows && compile(model, rows);
+    if (!root) return finish("infeasible");
+    const { engine } = root;
+    search = engine;
+
+    // Si l'objectif ne peut prendre que des valeurs espacées de `step`, les bornes sont arrondies.
+    const costs = [...objective.v].filter(([, a]) => a.n);
+    const step = costs.length && costs.every(([name]) => kinds.has(name)) ? stepOf(costs.map(([, a]) => a)).toNumber() : 0;
+    const tighten = (z) => (step ? Math.ceil(z / step - 1e-6) * step : z);
+    const margin = () => (step ? step / 2 : 1e-7 * (1 + Math.abs(bestZ)));
+    const improves = (z) => !best || z < bestZ - margin();
+    const toValue = (z) => toFrac(sign * z).add(objective.c);
+
+    const whole = [...kinds.keys()].map((name) => vars.indexOf(name));
+    const isWhole = new Set(whole);
+
+    // Solution entière du simplexe, vérifiée avec les données exactes du modèle (null si invalide)
+    const extract = () => {
+      const values = new Map(vars.map((name, j) => [name,
+        isWhole.has(j) ? new Frac(BigInt(Math.round(engine.x[j]))) : toFrac(engine.x[j])]));
+      for (const { v, op, b } of constraints) {
+        let lhs = ZERO, size = 1 + Math.abs(b.toNumber());
+        for (const [name, a] of v) {
+          const term = a.mul(values.get(name));
+          lhs = lhs.add(term);
+          size = Math.max(size, Math.abs(term.toNumber()));
+        }
+        const gap = lhs.sub(b).toNumber() / size;
+        if ((op !== ">=" && gap > 1e-6) || (op !== "<=" && gap < -1e-6)) return null;
+      }
+      return values;
+    };
+
+    // Nœud : une borne ajoutée à celles de son parent. Pour le dessin de l'arbre, `state` vaut
+    // open, branched, integer, bound (élagué par la borne), infeasible ou failed.
+    const first = { parent: null, z: tighten(sign * relaxed.value.sub(objective.c).toNumber()), state: "open" };
+    let open = [first];
+    tree = { nodes: [first], total: 1, best: null, step };
+    const teach = vars.length <= 50; // petits modèles : calculer la relaxation même si le nœud sera élagué
+    const constant = objective.c.toNumber();
+    let doubt = Infinity; // meilleure borne des nœuds abandonnés pour raisons numériques
+    let dive = 0; // nombre de descentes consécutives dans l'arbre
+    const maxDive = 50 + 2 * whole.length;
+    const topBound = () => toValue(open.reduce((z, k) => Math.min(z, k.z), Math.min(bestZ, doubt)));
+    nodes = 0;
+    let tick = performance.now();
+
+    while (open.length) {
+      if (performance.now() - tick > 40) {
+        onProgress({ nodes, value: best && best.value, bound: topBound() });
+        await new Promise((ok) => setTimeout(ok));
+        tick = performance.now();
+        if (control.stop) return finish("stopped", { bound: topBound() });
+      }
+      // Descendre d'abord pour trouver vite une solution, puis reprendre au nœud le plus prometteur
+      let pick = open.length - 1;
+      if (!dive || dive > maxDive) {
+        dive = 0;
+        for (let i = pick - 1; i >= 0; i--) if (open[i].z < open[pick].z) pick = i;
+      }
+      const node = open.splice(pick, 1)[0];
+      if (!improves(node.z)) { node.state = "bound"; dive = 0; continue; }
+
+      node.order = ++nodes;
+      const lo = Float64Array.from(root.lo), hi = Float64Array.from(root.hi);
+      for (let k = node; k.parent; k = k.parent) {
+        if (k.up) lo[k.j] = Math.max(lo[k.j], k.at);
+        else hi[k.j] = Math.min(hi[k.j], k.at);
+      }
+      const cutoff = best && !(teach && tree.total < TREE_LIMIT) ? bestZ - margin() : Infinity;
+      const mostFractional = () => {
+        let j = -1, far = 1e-6;
+        for (const k of whole) {
+          const d = Math.abs(engine.x[k] - Math.round(engine.x[k]));
+          if (d > far) { far = d; j = k; }
+        }
+        return j;
+      };
+      let status = engine.solve(lo, hi, cutoff);
+      let j = status === "optimal" ? mostFractional() : -1;
+      let values = status === "optimal" && j < 0 ? extract() : null;
+      if (status === "failed" || (status === "optimal" && j < 0 && !values)) {
+        engine.rebuild(); // recommencer avec un tableau recalculé
+        status = engine.solve(lo, hi, cutoff);
+        j = status === "optimal" ? mostFractional() : -1;
+        values = status === "optimal" && j < 0 ? extract() : null;
+        if (status === "failed" || (status === "optimal" && j < 0 && !values)) {
+          node.state = "failed";
+          doubt = Math.min(doubt, node.z);
+          dive = 0;
+          continue;
+        }
+      }
+      node.state = status === "infeasible" ? "infeasible" : "bound";
+      if (status !== "optimal") { dive = 0; continue; }
+      const relaxedZ = engine.objective(), z = Math.max(node.z, tighten(relaxedZ));
+      node.value = sign * relaxedZ + constant;
+      if (!improves(z)) { dive = 0; continue; }
+      if (values) {
+        best = { values, value: evaluate(values) };
+        bestZ = sign * best.value.sub(objective.c).toNumber();
+        node.state = "integer";
+        tree.best = node;
+        open = open.filter((k) => {
+          if (improves(k.z)) return true;
+          k.state = "bound";
+          return false;
+        });
+        dive = 0;
+        continue;
+      }
+      const x = engine.x[j], low = Math.floor(x);
+      const below = { parent: node, j, up: false, at: low, z, state: "open" };
+      const above = { parent: node, j, up: true, at: low + 1, z, state: "open" };
+      node.state = "branched";
+      node.split = { j, x };
+      tree.total += 2;
+      if (tree.nodes.length < TREE_LIMIT) tree.nodes.push(below, above);
+      open.push(...(x - low > 0.5 ? [below, above] : [above, below]));
+      dive++;
+    }
+    if (improves(doubt) && doubt < Infinity) return finish("stopped", { bound: topBound(), numeric: true });
+    return finish(best ? "optimal" : "infeasible");
+  }
+
+  // ---------- Géométrie (deux variables) ----------
+  // Contraintes a·x + b·y (op) c, sommets de la région réalisable et points de repère, en valeurs exactes.
+  function geometry({ constraints, vars }) {
+    const [X, Y] = vars;
+    const rows = constraints.map((k) => {
+      return { a: k.v.get(X) || ZERO, b: k.v.get(Y) || ZERO, op: k.op, c: k.b, source: k };
+    });
+    const holds = ({ a, b, op, c }, [x, y]) => {
+      const s = a.mul(x).add(b.mul(y)).sub(c).sign();
+      return op === "<=" ? s <= 0 : op === ">=" ? s >= 0 : s === 0;
+    };
+    const lines = rows.filter((k) => k.a.n || k.b.n);
+    const vertices = new Map(), landmarks = [];
+    lines.forEach((p, i) => {
+      if (p.a.n) landmarks.push([p.c.div(p.a), ZERO]);
+      if (p.b.n) landmarks.push([ZERO, p.c.div(p.b)]);
+      for (const q of lines.slice(0, i)) {
+        const det = p.a.mul(q.b).sub(p.b.mul(q.a));
+        if (!det.n) continue;
+        const pt = [
+          p.c.mul(q.b).sub(p.b.mul(q.c)).div(det),
+          p.a.mul(q.c).sub(p.c.mul(q.a)).div(det),
+        ];
+        landmarks.push(pt);
+        if (rows.every((k) => holds(k, pt))) vertices.set(pt.join(), pt);
+      }
+    });
+    return { lines, vertices: [...vertices.values()], landmarks };
+  }
+
+  async function solve(source, control = {}, onProgress = () => {}) {
+    const model = parseModel(source);
+    if (model.errors) return { status: "error", errors: model.errors };
+    // Les fractions exactes deviennent trop lentes pour les grands modèles.
+    const rows = model.constraints.filter(({ v, b }) => v.size > 1 || b.n).length;
+    if (model.kinds.size || rows * model.vars.length > 10000) return solveMip(model, control, onProgress);
+    exactPivots = 0;
+    const r = solveExact(model);
+    return { sense: model.sense, model, relaxed: { status: r.status }, pivots: exactPivots, ...r };
+  }
+
+  window.LP = { solve, geometry };
+})();
+</script>
+<script>
+  const input = document.getElementById("model");
+  const result = document.getElementById("result");
+
+  function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+
+  function decimal(f) {
+    if (f.isInt()) return f.toString().replace("-", "−");
+    const x = f.toNumber();
+    return (Math.abs(x) < 1e-4 ? x.toExponential(4) : String(Number(x.toFixed(6)))).replace(/^-/, "−");
+  }
+
+  // Décimale, suivie de la fraction exacte si la valeur n'est pas entière.
+  function formatValue(f) {
+    const dec = decimal(f);
+    if (f.isInt()) return [dec];
+    const frac = f.toString().replace("-", "−");
+    return frac.length <= 15 ? [dec, el("span", { className: "frac" }, ` (${frac})`)] : [dec];
+  }
+
+  function show(bad, ...children) {
+    result.className = bad ? "bad" : "";
+    result.replaceChildren(...children);
+  }
+
+  let savedText = input.value; // dernier texte ouvert ou sauvegardé
+
+  // Remplace le modèle, après confirmation si des modifications seraient perdues.
+  function replaceModel(text) {
+    if (input.value.trim() && input.value !== savedText && input.value !== text &&
+        !confirm("Remplacer le modèle actuel? Les modifications non sauvegardées seront perdues.")) return;
+    input.value = text;
+    savedText = input.value;
+    reset();
+  }
+
+  // Voyageur de commerce : xi_j = 1 si on va de i à j, ui = position de la ville i dans la tournée.
+  // Sous-tours éliminés par les contraintes de Miller-Tucker-Zemlin (MTZ).
+  function tspModel(n) {
+    let seed = 1; // distances asymétriques de 10 à 99, toujours les mêmes
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const dist = Array.from({ length: n + 1 }, () => []);
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= n; j++) dist[i][j] = 10 + Math.floor(random() * 90);
+
+    const cities = Array.from({ length: n }, (_, i) => i + 1);
+    const others = (i) => cities.filter((j) => j !== i);
+    const x = (i, j) => `x${i}_${j}`;
+    return [
+      "min " + cities.map((i) => others(i).map((j) => dist[i][j] + x(i, j)).join(" + ")).join("\n+ "),
+      "s.a.",
+      ...cities.map((i) => others(i).map((j) => x(i, j)).join(" + ") + " = 1"), // quitter chaque ville
+      ...cities.map((j) => others(j).map((i) => x(i, j)).join(" + ") + " = 1"), // entrer dans chaque ville
+      ...cities.slice(1).flatMap((i) => others(i).filter((j) => j > 1)
+        .map((j) => `u${i} - u${j} + ${n - 1}${x(i, j)} <= ${n - 2}`)), // MTZ
+      ...cities.slice(1).map((i) => `1 <= u${i} <= ${n - 1}`),
+      ...cities.map((i) => others(i).map((j) => x(i, j)).join(", ") + " binaire"),
+    ].join("\n");
+  }
+
+  const EXAMPLES = {
+    wyndor: `max 3x1 + 5x2
+s.a. x1 <= 4
+2x2 <= 12
+3x1+2x2 <= 18
+x1 >= 0, x2 >=0`,
+    farmer: `max -150x1-230x2-260x3-238y1-210y2+170v1+150v2+36v3+10v4
+s.a x1+x2+x3<=500
+2.5x1+y1-v1 >= 200
+3x2+y2-v2 >= 240
+20x3 - v3 - v4 = 0
+v3 <= 6000
+x1, x2, x3, y1, y2, v1, v2, v3, v4 >= 0`,
+    two: `max 5x1 + 4x2
+s.a. 6x1 + 4x2 <= 24
+x1 + 2x2 <= 6
+x1, x2 >= 0
+x1, x2 entier`,
+    knapsack: `max 16x1 + 22x2 + 12x3 + 8x4 + 11x5
+s.a. 5x1 + 7x2 + 4x3 + 3x4 + 6x5 <= 14
+x1, x2, x3, x4, x5 binaire`,
+    tsp: tspModel(20),
+  };
+  for (const button of document.querySelectorAll("[data-example]")) {
+    button.addEventListener("click", () => replaceModel(EXAMPLES[button.dataset.example]));
+  }
+
+  const file = document.getElementById("file");
+  document.getElementById("open").addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      replaceModel(await readText(f));
+    } catch (e) {
+      reset();
+      show(true, el("h2", {}, "Impossible d'ouvrir le fichier"), el("p", {}, e.message));
+    } finally {
+      file.value = ""; // permet de rouvrir le même fichier
+    }
+  });
+
+  async function readText(f) {
+    if (f.size > 1e6) throw new Error("Le fichier est trop gros (maximum 1 Mo).");
+    let bytes;
+    try { bytes = await f.arrayBuffer(); } catch { throw new Error("Le fichier n'a pas pu être lu."); }
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch { text = new TextDecoder("windows-1252").decode(bytes); } // anciens fichiers Windows
+    if (text.includes("\0")) throw new Error("Ce n'est pas un fichier texte (.txt) valide.");
+    if (!text.trim()) throw new Error("Le fichier est vide.");
+    return text.trimEnd();
+  }
+
+  // Télécharge le texte tel quel, même si le modèle contient encore des erreurs.
+  const save = document.getElementById("save");
+  save.addEventListener("click", () => {
+    const text = input.value.replace(/\n*$/, "\n");
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    const link = el("a", { href: url, download: "modele.txt" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    savedText = input.value;
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  function equation({ v, op, b }) {
+    let s = "";
+    for (const [name, k] of v) {
+      if (!k.n) continue;
+      const neg = k.sign() < 0, size = decimal(neg ? k.neg() : k);
+      s += (s ? (neg ? " − " : " + ") : neg ? "−" : "") + (size === "1" ? "" : size) + name;
+    }
+    return `${s || "0"} ${{ "<=": "≤", ">=": "≥", "=": "=" }[op]} ${decimal(b)}`;
+  }
+
+  // ---------- Rapport de sensibilité ----------
+  const sensitivity = document.getElementById("sensitivity");
+  const wantSensitivity = document.getElementById("want-sensitivity");
+  let lastResult = null; // résultat affiché, pour que la case agisse sans résoudre de nouveau
+  wantSensitivity.addEventListener("change", () => renderSensitivity(lastResult));
+
+  function renderSensitivity(r) {
+    lastResult = r;
+    sensitivity.hidden = !wantSensitivity.checked || !r || r.status !== "optimal";
+    if (sensitivity.hidden) return;
+    const title = el("h2", { id: "sensitivity-title" }, "Rapport de sensibilité");
+    if (!r.sensitivity) {
+      return sensitivity.replaceChildren(title, el("p", { className: "muted" }, r.model.kinds.size
+        ? "Le rapport est offert seulement pour les modèles sans variables entières : les prix duals n'ont pas la même signification en nombres entiers."
+        : "Le rapport n'est pas offert pour les très grands modèles."));
+    }
+    const { variables, constraints, degenerate } = r.sensitivity;
+    const limit = (f) => (f ? decimal(f) : "∞");
+    const table = (caption, head, rows) =>
+      el("div", { className: "scroll", tabIndex: 0, role: "region", ariaLabel: caption }, el("table", {},
+        el("caption", {}, caption),
+        el("thead", {}, el("tr", {}, ...head.map((t) => el("th", { scope: "col" }, t)))),
+        el("tbody", {}, ...rows.map(([name, ...cells]) =>
+          el("tr", {}, el("th", { scope: "row" }, name), ...cells.map((c) => el("td", {}, c)))))));
+    const note = (text) => el("p", { className: "muted" }, text);
+
+    const parts = [
+      title,
+      table("Variables",
+        ["Variable", "Valeur", "Coût réduit", "Coefficient", "Hausse permise", "Baisse permise"],
+        variables.map((v) => [v.name, decimal(v.value), decimal(v.reducedCost), decimal(v.coef), limit(v.up), limit(v.down)])),
+      note("Tant que le coefficient d'une variable dans l'objectif reste dans ces limites, la solution optimale ne change pas. Le coût réduit est l'effet sur l'objectif d'une unité imposée d'une variable nulle."),
+    ];
+    if (constraints.length) {
+      parts.push(
+        table("Contraintes",
+          ["Contrainte", "Valeur", "Marge", "Prix dual", "Hausse permise", "Baisse permise"],
+          constraints.map((k) => [equation(k.constraint), decimal(k.lhs), decimal(k.slack), decimal(k.dual), limit(k.up), limit(k.down)])),
+        note("Le prix dual est la variation de l'objectif quand le membre droit augmente d'une unité. Il reste valable tant que le membre droit varie dans ces limites. Les contraintes de la forme x ≥ 0 sont couvertes par le coût réduit."));
+    }
+    parts.push(note("Chaque limite suppose qu'une seule donnée change à la fois."));
+    if (degenerate) {
+      parts.push(el("p", { className: "warn" },
+        "Attention : la solution est dégénérée. Les prix duals et les coûts réduits peuvent ne pas être uniques, et les limites réelles peuvent être plus larges."));
+    }
+    sensitivity.replaceChildren(...parts);
+  }
+
+  let running = null; // recherche en cours
+
+  function reset() {
+    renderSensitivity(null);
+    renderTree(null);
+    if (running) running.stop = true;
+    running = null;
+    save.disabled = !input.value.trim();
+    chart.hidden = true;
+    result.removeAttribute("aria-busy");
+    input.removeAttribute("aria-invalid");
+    show(false,
+      el("h2", {}, "Solution"),
+      el("p", { className: "muted" }, "Cliquez sur « Résoudre » pour obtenir la solution."));
+  }
+
+  function render(r) {
+    if (r.status === "error") {
+      input.setAttribute("aria-invalid", "true");
+      return show(true,
+        el("h2", {}, "Le modèle contient une erreur"),
+        el("ul", {}, ...r.errors.map((e) =>
+          el("li", {}, (e.line ? `Ligne ${e.line} : ${e.message}` : e.message)
+            .replace(/« /g, "«\u00a0").replace(/ ([»:])/g, "\u00a0$1")))));
+    }
+    input.removeAttribute("aria-invalid");
+
+    const notes = [];
+    if (r.free.length) {
+      notes.push(el("p", { className: "muted" },
+        `Sans contrainte de non-négativité, donc pouvant être négative(s) : ${r.free.join(", ")}.`));
+    }
+    const integer = r.model.kinds.size > 0;
+    const effort = integer
+      ? `Relaxation linéaire : ${r.relaxed.value ? decimal(r.relaxed.value) : "—"} · Nœuds explorés : ${r.nodes}`
+      : r.sensitivity ? "" : "Très grand modèle : calcul en virgule flottante plutôt qu'en fractions exactes.";
+    if (r.status === "stopped" && !r.values) {
+      return show(true,
+        el("h2", {}, "Recherche arrêtée"),
+        el("p", {}, r.numeric
+          ? "Les calculs manquaient de précision pour ce modèle. Essayez de réduire l'écart entre les plus grands et les plus petits coefficients."
+          : "Aucune solution n'a été trouvée avant l'arrêt. On ne peut pas conclure que le problème est non réalisable."),
+        el("p", { className: "muted" }, effort), ...notes);
+    }
+    if (r.status === "infeasible") {
+      return show(true,
+        el("h2", {}, "Problème non réalisable"),
+        el("p", {}, !integer
+          ? "Aucune solution ne satisfait toutes les contraintes à la fois."
+          : r.relaxed.status === "infeasible"
+          ? "Aucune solution ne satisfait toutes les contraintes à la fois, même sans exiger des valeurs entières."
+          : "Des solutions existent sans les exigences d'intégralité, mais aucune ne les respecte."), ...notes);
+    }
+    if (r.status === "unbounded") {
+      return show(true,
+        el("h2", {}, "Problème non borné"),
+        el("p", {}, !integer
+          ? `L'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment : il n'y a pas de solution optimale finie.`
+          : `Sans les exigences d'intégralité, l'objectif peut ${r.sense === "max" ? "augmenter" : "diminuer"} indéfiniment. Le problème en nombres entiers n'a donc pas d'optimum fini : il est non borné, ou n'a aucune solution entière.`), ...notes);
+    }
+    const stopped = r.status === "stopped";
+    if (r.numeric) {
+      notes.unshift(el("p", {}, "Certains calculs manquaient de précision : essayez de réduire l'écart entre les plus grands et les plus petits coefficients."));
+    }
+    if (stopped) {
+      notes.unshift(el("p", {}, `L'optimalité n'est pas prouvée : la meilleure valeur possible est au ${r.sense === "max" ? "plus" : "moins"} ${decimal(r.bound)}.`));
+    }
+    if (r.multiple) {
+      notes.unshift(el("p", { className: "muted" },
+        "Il existe d'autres solutions optimales avec la même valeur de l'objectif."));
+    }
+    if (effort) notes.push(el("p", { className: "muted" }, effort));
+    // Grands modèles : n'afficher que les variables non nulles, et lister les autres à part
+    const all = [...r.values], long = all.length > 20;
+    const shown = long ? all.filter(([, v]) => v.n) : all;
+    const zeros = long ? all.filter(([, v]) => !v.n).map(([name]) => name) : [];
+    if (zeros.length) {
+      notes.unshift(el("details", {},
+        el("summary", {}, `Variables nulles (${zeros.length})`),
+        el("p", { className: "muted" }, zeros.join(", "))));
+    }
+    show(false,
+      el("div", { className: "solution-head" },
+        el("h2", {}, stopped ? "Meilleure solution trouvée (recherche arrêtée)" : "Solution optimale"),
+        el("p", {}, el("span", { className: "muted" }, `Objectif (${r.sense}) = `),
+          el("span", { className: "objective" }, ...formatValue(r.value)))),
+      el("ul", { className: "values", ariaLabel: "Valeur des variables" }, ...shown.map(([name, v]) =>
+        el("li", {}, el("span", { className: "muted" }, `${name} = `), ...formatValue(v)))),
+      ...notes,
+      el("p", { className: "muted pivots" }, `Pivots effectués : ${r.pivots}`));
+  }
+
+  // ---------- Graphique (deux variables) ----------
+  const chart = document.getElementById("chart");
+  const MAX_LINES = 60;
+  const num = (x) => String(Number(x.toPrecision(6))).replace("-", "−");
+  const show2 = (f) => num(f.toNumber());
+
+  function svg(tag, attrs, ...children) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    node.append(...children);
+    return node;
+  }
+
+  // Garde la partie du polygone où p·u + q·v <= r (coordonnées du cadre, de 0 à 1).
+  function clip(poly, p, q, r) {
+    const size = Math.hypot(p, q);
+    if (!size) return poly;
+    const dist = ([u, v]) => (p * u + q * v - r) / size;
+    const out = [];
+    poly.forEach((A, i) => {
+      const B = poly[(i + 1) % poly.length], da = dist(A), db = dist(B), eps = 1e-9;
+      if (da <= eps) out.push(A);
+      if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+        const t = da / (da - db);
+        out.push([A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]);
+      }
+    });
+    return out;
+  }
+
+  // Cadre [début, longueur] couvrant les valeurs, avec une marge.
+  function range(values, pad) {
+    let lo = Math.min(...values), hi = Math.max(...values);
+    let span = hi - lo || Math.abs(lo) || 1;
+    if (lo > 0 && lo <= span) lo = 0; // montrer l'origine si elle est proche
+    if (hi < 0 && -hi <= span) hi = 0;
+    span = hi - lo || span;
+    return [lo - pad * span, hi - lo + 2 * pad * span];
+  }
+
+  function ticks([start, len], count) {
+    const raw = len / count, mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 5, 10].find((k) => k * mag >= raw) * mag;
+    const out = [];
+    for (let k = Math.ceil(start / step); k * step <= start + len; k++) out.push(k * step);
+    return out;
+  }
+
+  const SQUARE = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+  // Tout ce qui ne dépend pas de la taille de l'écran.
+  function buildScene(r) {
+    const { vars, objective } = r.model;
+    const geo = LP.geometry(r.model);
+    const lines = geo.lines.map((k) => ({
+      a: k.a.toNumber(), b: k.b.toNumber(), c: k.c.toNumber(), op: k.op,
+      text: equation(k.source),
+      isAxis: k.op === ">=" && !k.c.n && (!k.a.n || !k.b.n),
+    }));
+    let label = 0;
+    for (const l of lines) if (!l.isAxis) l.label = ++label;
+
+    const best = r.values ? vars.map((n) => r.values.get(n)) : null;
+    const base = [...(geo.vertices.length ? geo.vertices : geo.landmarks), ...(best ? [best] : [])]
+      .map((p) => p.map((f) => f.toNumber()));
+    if (!base.length) base.push([0, 0]);
+
+    const integer = r.model.kinds.size > 0;
+    const s = { r, integer, vars, lines, best, vertices: geo.vertices, region: [] };
+    const frame = (pad) => {
+      s.xr = range(base.map((p) => p[0]), pad);
+      s.yr = range(base.map((p) => p[1]), pad);
+      if (r.relaxed.status === "infeasible") return;
+      s.region = SQUARE;
+      for (const l of lines) {
+        const [p, q, c] = s.local(l);
+        if (l.op !== ">=") s.region = clip(s.region, p, q, c);
+        if (l.op !== "<=") s.region = clip(s.region, -p, -q, -c);
+      }
+    };
+    // Droite a·x + b·y = c exprimée dans les coordonnées du cadre
+    s.local = ({ a, b, c }) => [a * s.xr[1], b * s.yr[1], c - a * s.xr[0] - b * s.yr[0]];
+    // Les sommets étant tous à l'intérieur du cadre, seule une région non bornée en touche le bord.
+    const touches = () => s.region.some((p) => p.some((u) => u < 1e-6 || u > 1 - 1e-6));
+    frame(0.15);
+    s.open = touches();
+    if (s.open) frame(0.5);
+
+    // Solutions entières : des points si les deux variables sont entières, sinon des segments
+    s.points = [];
+    s.strips = [];
+    const whole = ([start, len]) => {
+      const lo = Math.ceil(start - 1e-9), n = Math.floor(start + len + 1e-9) - lo + 1;
+      return { lo, n: Math.max(0, n) };
+    };
+    const [ix, iy] = vars.map((n) => r.model.kinds.has(n));
+    const wx = whole(s.xr), wy = whole(s.yr);
+    if (s.region.length && ix && iy) {
+      if (wx.n * wy.n > 1500) s.dense = true;
+      else for (let x = wx.lo; x < wx.lo + wx.n; x++) for (let y = wy.lo; y < wy.lo + wy.n; y++) {
+        const ok = lines.every(({ a, b, c, op }) => {
+          const d = a * x + b * y - c, tol = 1e-9 * (1 + Math.abs(a * x) + Math.abs(b * y) + Math.abs(c));
+          return (op === ">=" || d <= tol) && (op === "<=" || d >= -tol);
+        });
+        if (ok) s.points.push([x, y]);
+      }
+    } else if (s.region.length && (ix || iy)) {
+      const w = ix ? wx : wy;
+      if (w.n > 100) s.dense = true;
+      else for (let k = w.lo; k < w.lo + w.n; k++) {
+        const [p, q, c] = s.local({ a: ix ? 1 : 0, b: ix ? 0 : 1, c: k });
+        const cutAt = clip(clip(s.region, p, q, c), -p, -q, -c).sort((m, n) => m[0] - n[0] || m[1] - n[1]);
+        if (cutAt.length) s.strips.push([cutAt[0], cutAt[cutAt.length - 1]]);
+      }
+    }
+    s.relaxedBest = r.relaxed.values ? vars.map((n) => r.relaxed.values.get(n)) : null;
+    if (s.relaxedBest && best && s.relaxedBest.join() === best.join()) s.relaxedBest = null;
+
+    const zAt = ([x, y]) => objective.c
+      .add((objective.v.get(vars[0]) || objective.c.sub(objective.c)).mul(x))
+      .add((objective.v.get(vars[1]) || objective.c.sub(objective.c)).mul(y));
+    s.zAt = zAt;
+    const zc = vars.map((n) => (objective.v.has(n) ? objective.v.get(n).toNumber() : 0));
+    s.zNum = (x, y) => zc[0] * x + zc[1] * y + objective.c.toNumber();
+    if (best) {
+      const coef = (n) => (objective.v.has(n) ? objective.v.get(n).toNumber() : 0);
+      const level = { a: coef(vars[0]), b: coef(vars[1]) };
+      level.c = r.value.sub(objective.c).toNumber();
+      if (level.a || level.b) s.level = level;
+    }
+    return s;
+  }
+
+  // Extrémités de la droite dans le cadre, ou null si elle n'y passe pas.
+  function segment(s, line) {
+    const [p, q, c] = s.local(line);
+    const pts = clip(clip(SQUARE, p, q, c), -p, -q, -c);
+    let far = null, d = 1e-6;
+    for (const A of pts) for (const B of pts) {
+      const k = Math.hypot(A[0] - B[0], A[1] - B[1]);
+      if (k > d) { d = k; far = [A, B]; }
+    }
+    return far;
+  }
+
+  let scene = null;
+
+  function drawPlot() {
+    const plot = document.getElementById("plot");
+    if (!scene || !plot || !plot.clientWidth) return;
+    const s = scene, W = plot.clientWidth, H = Math.round(Math.min(W * 0.85, 520));
+    const L = 48, R = 26, T = 34, B = 30, w = W - L - R, h = H - T - B;
+    const px = ([u, v]) => [L + u * w, T + (1 - v) * h];
+    const at = (p) => px([(p[0].toNumber() - s.xr[0]) / s.xr[1], (p[1].toNumber() - s.yr[0]) / s.yr[1]]);
+    const root = svg("svg", { width: W, height: H, role: "img", "aria-label": s.summary });
+    const tip = el("div", { id: "tip", hidden: true });
+    const line = (A, B2, cls) => svg("line", { x1: A[0], y1: A[1], x2: B2[0], y2: B2[1], class: cls });
+
+    const hover = (node, text, target = node) => {
+      node.addEventListener("pointerenter", () => { target.classList.add("hot"); tip.textContent = text; tip.hidden = false; });
+      node.addEventListener("pointermove", (e) => {
+        const box = plot.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+        tip.style.left = Math.max(0, Math.min(x + 12, W - tip.offsetWidth)) + "px";
+        tip.style.top = (y - tip.offsetHeight - 10 < 0 ? y + 16 : y - tip.offsetHeight - 10) + "px";
+      });
+      node.addEventListener("pointerleave", () => { target.classList.remove("hot"); tip.hidden = true; });
+    };
+
+    // Grille et axes
+    for (const x of ticks(s.xr, Math.max(3, w / 80))) {
+      const u = (x - s.xr[0]) / s.xr[1];
+      root.append(line(px([u, 0]), px([u, 1]), x === 0 ? "axis" : "grid"),
+        svg("text", { x: L + u * w, y: H - B + 18, "text-anchor": "middle" }, num(x)));
+    }
+    for (const y of ticks(s.yr, Math.max(3, h / 55))) {
+      const v = (y - s.yr[0]) / s.yr[1], [, Y] = px([0, v]);
+      root.append(line(px([0, v]), px([1, v]), y === 0 ? "axis" : "grid"),
+        svg("text", { x: L - 8, y: Y + 4, "text-anchor": "end" }, num(y)));
+    }
+    root.append(
+      svg("text", { x: W - 2, y: H - B + 18, "text-anchor": "end", class: "name" }, s.vars[0]),
+      svg("text", { x: 2, y: 14, class: "name" }, s.vars[1]));
+
+    // Région réalisable (ou simple segment s'il y a une égalité)
+    if (s.region.length) {
+      const pts = s.region.map(px);
+      const area = Math.abs(pts.reduce((k, P, i) => {
+        const Q = pts[(i + 1) % pts.length];
+        return k + P[0] * Q[1] - Q[0] * P[1];
+      }, 0)) / 2;
+      root.append(svg("polygon", { points: pts.map((p) => p.join()).join(" "), class: area < 1 ? "thin-region" : "region" }));
+    }
+
+    // Contraintes numérotées
+    const badges = [];
+    const placed = [];
+    const drawn = [];
+    for (const l of s.lines) {
+      const seg = segment(s, l);
+      l.item?.classList.toggle("muted", !seg);
+      if (!seg) continue;
+      const [A, C] = seg.map(px);
+      drawn.push([A, C]);
+      const g = svg("g", {}, line(A, C, "constraint"), line(A, C, "hit"));
+      hover(g, l.text);
+      root.append(g);
+      if (!l.label) continue;
+      // Pastille au bout de la droite (de préférence en haut ou à droite), décalée si la place est prise
+      const len = Math.hypot(A[0] - C[0], A[1] - C[1]);
+      const ends = [[A, C], [C, A]].sort((m, n) => (n[0][0] - n[0][1]) - (m[0][0] - m[0][1]));
+      let spot = null;
+      for (let d = -11; d < len && !spot; d += 6) {
+        for (const [P, Q] of ends) {
+          const c = [P[0] + (d * (Q[0] - P[0])) / len, P[1] + (d * (Q[1] - P[1])) / len];
+          const blocked = d < 0 && (c[0] < L - 1 || c[1] > H - B + 1); // ne pas couvrir les graduations
+          if (!blocked && placed.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) > 20)) { spot = c; break; }
+        }
+      }
+      if (!spot) continue;
+      placed.push(spot);
+      const badge = svg("g", { class: "badge" },
+        svg("circle", { cx: spot[0], cy: spot[1], r: 9 }),
+        svg("text", { x: spot[0], y: spot[1] + 4, "text-anchor": "middle" }, String(l.label)));
+      hover(badge, l.text, g);
+      badges.push(badge);
+    }
+
+    // Droite d'objectif à la solution trouvée, et arête optimale s'il y a plusieurs solutions
+    if (s.level) {
+      const seg = segment(s, s.level);
+      if (seg) {
+        drawn.push(seg.map(px));
+        root.append(line(...seg.map(px), "level"));
+      }
+      if (s.r.multiple) {
+        const [p, q, c] = s.local(s.level);
+        const edge = clip(clip(s.region, p, q, c), -p, -q, -c).map(px)
+          .sort((m, n) => m[0] - n[0] || m[1] - n[1]);
+        if (edge.length > 1) root.append(line(edge[0], edge[edge.length - 1], "best-edge"));
+      }
+    }
+    root.append(...badges);
+
+    // Solutions entières
+    for (const [A, C] of s.strips) root.append(line(px(A), px(C), "strip"));
+    const gap = Math.min(w / s.xr[1], h / s.yr[1]); // distance entre deux entiers, en pixels
+    for (const [x, y] of s.points) {
+      const [cx, cy] = px([(x - s.xr[0]) / s.xr[1], (y - s.yr[0]) / s.yr[1]]);
+      const g = svg("g", {}, svg("circle", { cx, cy, r: Math.max(1.2, Math.min(3.5, gap * 0.2)), class: "point" }),
+        svg("circle", { cx, cy, r: Math.max(3, Math.min(13, gap / 2)), fill: "transparent" }));
+      hover(g, `${s.vars[0]} = ${num(x)}\n${s.vars[1]} = ${num(y)}\nobjectif = ${num(s.zNum(x, y))}`);
+      root.append(g);
+    }
+
+    // Sommets (modèle continu), optimum de la relaxation (modèle entier) et solution
+    const dot = (p, cls, r) => {
+      const [x, y] = at(p);
+      const g = svg("g", {}, svg("circle", { cx: x, cy: y, r, class: cls }),
+        svg("circle", { cx: x, cy: y, r: 13, fill: "transparent" }));
+      hover(g, `${s.vars[0]} = ${show2(p[0])}\n${s.vars[1]} = ${show2(p[1])}\nobjectif = ${show2(s.zAt(p))}`);
+      root.append(g);
+    };
+    if (!s.integer) {
+      for (const p of s.vertices) if (!s.best || p.join() !== s.best.join()) dot(p, "vertex", 4);
+    }
+    if (s.relaxedBest) dot(s.relaxedBest, "vertex", 5);
+    if (s.best) {
+      const [x, y] = at(s.best);
+      const text = `(${show2(s.best[0])} ; ${show2(s.best[1])})`, tw = text.length * 7;
+      // Choisir, autour du point, l'emplacement le plus éloigné des droites et des pastilles
+      const room = ([sx, sy]) => {
+        const x0 = sx > 0 ? x + 12 : x - 12 - tw, yc = y + sy;
+        if (x0 < 0 || x0 + tw > W || yc < 8 || yc > H - B - 8) return -1;
+        let min = Infinity;
+        for (let i = 0; i <= 6; i++) for (const dy of [-6, 6]) {
+          const P = [x0 + (i * tw) / 6, yc + dy];
+          for (const o of placed) min = Math.min(min, Math.hypot(o[0] - P[0], o[1] - P[1]) - 9);
+          for (const [A, C] of drawn) {
+            const dx = C[0] - A[0], dz = C[1] - A[1];
+            const t = Math.max(0, Math.min(1, ((P[0] - A[0]) * dx + (P[1] - A[1]) * dz) / (dx * dx + dz * dz)));
+            min = Math.min(min, Math.hypot(A[0] + t * dx - P[0], A[1] + t * dz - P[1]));
+          }
+        }
+        return min;
+      };
+      const spots = [[1, -17], [-1, -17], [1, 18], [-1, 18], [1, 0], [-1, 0]].map((k) => [room(k), k]);
+      const [, [sx, sy]] = spots.reduce((m, k) => (k[0] > m[0] + 0.5 ? k : m));
+      root.append(svg("text", {
+        x: x + 12 * sx, y: y + sy + 5, "text-anchor": sx > 0 ? "start" : "end", class: "best-label",
+      }, text));
+      dot(s.best, "best", 7);
+    }
+    plot.replaceChildren(root, tip);
+  }
+
+  function renderChart(r) {
+    scene = null;
+    chart.hidden = r.status === "error";
+    if (chart.hidden) return;
+    const title = el("h2", { id: "chart-title" }, "Région réalisable");
+    const skip = r.model.vars.length !== 2
+      ? `Le graphique s'affiche seulement pour un modèle à deux variables (celui-ci en a ${r.model.vars.length}).`
+      : r.model.constraints.length > MAX_LINES
+        ? `Trop de contraintes pour un graphique lisible (maximum ${MAX_LINES}).` : null;
+    if (skip) return chart.replaceChildren(title, el("p", { className: "muted" }, skip));
+
+    const s = scene = buildScene(r);
+    const [X, Y] = s.vars;
+    s.summary = `Graphique des contraintes selon ${X} et ${Y}. ` + (s.best
+      ? `${r.status === "stopped" ? "Meilleure solution trouvée" : "Optimum"} en ${X} = ${show2(s.best[0])}, ${Y} = ${show2(s.best[1])}.`
+      : r.status === "infeasible" ? "Aucune solution réalisable." : "Aucune solution optimale.");
+
+    const legend = el("ul", { className: "legend" });
+    const key = (cls, text) => legend.append(el("li", {}, el("span", { className: `key ${cls}` }), text));
+    if (s.region.length) key("area", s.integer ? "Région de la relaxation" : "Région réalisable");
+    if (s.points.length) key("point-key", "Solutions entières");
+    if (s.strips.length) key("strip-key", "Solutions réalisables");
+    if (s.best) key("dot", r.status === "stopped" ? "Meilleure solution trouvée" : "Solution optimale");
+    if (s.relaxedBest) key("ring", "Optimum de la relaxation");
+    if (s.level) key("dash", `Objectif = ${show2(r.value)}`);
+    const list = el("ul", { className: "legend" });
+    for (const l of s.lines) {
+      if (!l.label) continue;
+      l.item = el("li", {}, el("span", { className: "num" }, String(l.label)), el("span", { className: "eq" }, l.text));
+      if (!segment(s, l)) l.item.append(" (hors du cadre)");
+      list.append(l.item);
+    }
+
+    const parts = [title, el("div", { id: "plot" }), legend, list];
+    if (s.dense)
+      parts.push(el("p", { className: "muted" }, "Les solutions entières sont trop nombreuses pour être dessinées."));
+    if (r.relaxed.status !== "infeasible" && r.status === "infeasible")
+      parts.push(el("p", { className: "muted" }, "La région colorée ne contient aucune solution entière réalisable."));
+    if (r.relaxed.status === "infeasible")
+      parts.push(el("p", { className: "muted" }, "La région réalisable est vide : aucun point ne respecte toutes les contraintes."));
+    else if (s.open)
+      parts.push(el("p", { className: "muted" }, "La région réalisable est non bornée : elle se prolonge au-delà du cadre."));
+    if (!s.integer && s.vertices.length) {
+      const rows = [...s.vertices].sort((p, q) => p[0].sub(q[0]).sign() || p[1].sub(q[1]).sign());
+      parts.push(el("details", {},
+        el("summary", {}, `Sommets de la région réalisable (${rows.length})`),
+        el("table", {},
+          el("thead", {}, el("tr", {}, ...[X, Y, "Objectif"].map((t) => el("th", { scope: "col" }, t)))),
+          el("tbody", {}, ...rows.map((p) =>
+            el("tr", {}, ...[...p, s.zAt(p)].map((f) => el("td", {}, ...formatValue(f)))))))));
+    }
+    chart.replaceChildren(...parts);
+    drawPlot();
+  }
+
+  // ---------- Arbre de branch and bound ----------
+  const treeBox = document.getElementById("tree");
+  const NODE_TEXT = {
+    branched: "Séparé en deux", integer: "Solution entière", best: "Meilleure solution",
+    bound: "Élagué par la borne", infeasible: "Non réalisable", open: "Non exploré", failed: "Abandonné (précision)",
+  };
+
+  // Symbole d'un nœud, centré en (x, y)
+  function nodeSymbol(kind, x, y, r) {
+    const parts = [svg("circle", { cx: x, cy: y, r, class: `node ${kind}` })];
+    if (kind === "infeasible" || kind === "failed") {
+      const d = r * 0.5;
+      parts.push(svg("path", { d: `M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}`, class: "cross" }));
+    }
+    return parts;
+  }
+
+  function renderTree(r) {
+    treeBox.hidden = !(r && r.tree && r.model.kinds.size);
+    treeBox.replaceChildren();
+    if (treeBox.hidden) return;
+    const { tree } = r, { vars } = r.model;
+    const short = (x) => num(Number(x.toFixed(3)));
+    const kindOf = (k) => (k === tree.best ? "best" : k.state);
+    const branch = (k) => (k.parent ? `${vars[k.j]} ${k.up ? "≥" : "≤"} ${num(k.at)}` : "Racine");
+
+    // Nœuds dessinés : les premiers créés, plus le chemin vers la meilleure solution
+    const path = new Set();
+    for (let k = tree.best; k; k = k.parent) path.add(k);
+    const drawn = new Set([...tree.nodes, ...path]);
+    const children = new Map([...drawn].map((k) => [k, []]));
+    for (const k of drawn) if (k.parent) children.get(k.parent).push(k);
+    for (const list of children.values()) list.sort((a, b) => a.up - b.up);
+
+    // Placement : une colonne par feuille, chaque parent centré sur ses enfants
+    const big = drawn.size <= 31;
+    const [dx, dy, bw, bh] = big ? [128, 96, 112, 44] : [18, 32, 12, 12];
+    const place = new Map();
+    let column = 0, depth = 0;
+    const layout = (k, level) => {
+      depth = Math.max(depth, level);
+      const kids = children.get(k);
+      kids.forEach((c) => layout(c, level + 1));
+      const x = kids.length ? (place.get(kids[0]).x + place.get(kids[kids.length - 1]).x) / 2 : dx * column++ + dx / 2;
+      place.set(k, { x, y: level * dy + bh / 2 + 18 });
+    };
+    layout(tree.nodes[0], 0);
+
+    const W = column * dx, H = depth * dy + bh + 26;
+    const root = svg("svg", {
+      width: W, height: H, role: "img",
+      "aria-label": `Arbre de branch and bound : ${tree.total} nœuds, dont ${r.nodes} explorés. Le détail est dans la liste des nœuds.`,
+    });
+    const tip = el("div", { id: "tree-tip", hidden: true });
+    const outcome = (k) => (k.split ? `Séparé sur ${vars[k.split.j]} = ${short(k.split.x)}` : NODE_TEXT[kindOf(k)]);
+    const labels = [], shapes = [];
+    for (const [k, { x, y }] of place) {
+      const kind = kindOf(k);
+      if (k.parent) {
+        const p = place.get(k.parent), on = path.has(k);
+        const edge = svg("line", { x1: p.x, y1: p.y + bh / 2, x2: x, y2: y - bh / 2, class: on ? "edge path" : "edge" });
+        if (on) shapes.unshift(edge); else root.append(edge);
+        if (big) labels.push(svg("text", { x: (p.x + x) / 2, y: (p.y + y) / 2 + 4, class: "branch" }, branch(k)));
+      }
+      const g = svg("g", {});
+      if (big) {
+        const tone = kind === "best" ? " best-text" : "";
+        const line1 = k.value === undefined ? (k.order ? "—" : "non résolu") : `z = ${short(k.value)}`;
+        const line2 = k.split ? `${vars[k.split.j]} = ${short(k.split.x)}` : { best: "optimale", integer: "entière", bound: "élagué", infeasible: "non réalisable", open: "non exploré", failed: "abandonné" }[kind];
+        g.append(svg("rect", { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh, rx: 6, class: `node ${kind}` }),
+          svg("text", { x, y: y - 4, class: "z" + tone }, line1),
+          svg("text", { x, y: y + 13, class: tone.trim() }, kind === "best" && r.status === "stopped" ? "meilleure trouvée" : line2));
+        const side = k.up ? 1 : -1; // du côté opposé à la branche qui arrive
+        if (k.order) g.append(svg("text", { x: x + side * (bw / 2 - 2), y: y - bh / 2 - 5, class: "order", style: `text-anchor:${k.up ? "end" : "start"}` }, `n° ${k.order}`));
+      } else g.append(...nodeSymbol(kind, x, y, kind === "bound" ? 4 : 6), svg("circle", { cx: x, cy: y, r: 9, fill: "transparent" }));
+      const text = [
+        `${k.order ? `n° ${k.order} · ` : ""}${branch(k)}`,
+        k.value === undefined ? (k.order ? "" : "Relaxation non résolue") : `Relaxation : ${short(k.value)}`,
+        outcome(k),
+      ].filter(Boolean).join("\n");
+      g.addEventListener("pointerenter", () => { tip.textContent = text; tip.hidden = false; });
+      g.addEventListener("pointermove", (e) => {
+        tip.style.left = Math.max(0, Math.min(e.clientX + 12, document.documentElement.clientWidth - tip.offsetWidth)) + "px";
+        tip.style.top = (e.clientY > tip.offsetHeight + 16 ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16) + "px";
+      });
+      g.addEventListener("pointerleave", () => { tip.hidden = true; });
+      shapes.push(g);
+    }
+    root.append(...shapes, ...labels);
+
+    const legend = el("ul", { className: "legend" });
+    const present = new Set([...drawn].map(kindOf));
+    for (const kind of ["best", "integer", "branched", "bound", "infeasible", "open", "failed"]) {
+      if (!present.has(kind)) continue;
+      legend.append(el("li", {}, svg("svg", { width: 16, height: 16, "aria-hidden": "true" }, ...nodeSymbol(kind, 8, 8, kind === "bound" ? 4 : 6)),
+        kind === "best" && r.status !== "stopped" ? "Solution optimale" : NODE_TEXT[kind]));
+    }
+
+    const note = (text) => el("p", { className: "muted" }, text);
+    const scroll = el("div", { className: "tree-scroll", tabIndex: 0, role: "region", ariaLabel: "Arbre de branch and bound" }, root);
+    const parts = [el("h2", { id: "tree-title" }, "Arbre de branch and bound"), scroll, legend];
+    parts.push(note("Chaque nœud est une relaxation linéaire (z est sa valeur). Une branche ajoute une borne sur une variable fractionnaire. Les numéros donnent l'ordre d'exploration."));
+    if (tree.step && present.has("bound"))
+      parts.push(note(`Avec des variables entières, l'objectif varie ici par pas de ${short(tree.step)} : un nœud est élagué dès que sa valeur, arrondie à ce pas, n'améliore pas la meilleure solution.`));
+    if (drawn.size < tree.total)
+      parts.push(note(`L'arbre complet compte ${tree.total} nœuds. Seuls les ${tree.nodes.length} premiers${tree.best ? " et le chemin vers la meilleure solution" : ""} sont dessinés.`));
+    const start = tree.nodes[0].value;
+    if (start !== undefined && Math.abs(start - r.relaxed.value.toNumber()) > 1e-6 * (1 + Math.abs(start)))
+      parts.push(note(`La racine (${short(start)}) diffère de la relaxation linéaire (${decimal(r.relaxed.value)}), car les membres droits ont d'abord été arrondis grâce aux variables entières.`));
+    const rows = [...drawn].sort((a, b) => (a.order || Infinity) - (b.order || Infinity) || 0);
+    parts.push(el("details", {},
+      el("summary", {}, `Liste des nœuds (${rows.length})`),
+      el("div", { className: "scroll" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["N°", "Parent", "Branche", "Relaxation", "Résultat"].map((t) => el("th", { scope: "col" }, t)))),
+        el("tbody", {}, ...rows.map((k) => el("tr", {}, ...[
+          k.order || "—", k.parent ? k.parent.order : "—", branch(k), k.value === undefined ? "—" : short(k.value), outcome(k),
+        ].map((c) => el("td", {}, String(c))))))))));
+    treeBox.append(...parts, tip);
+    scroll.scrollLeft = place.get(tree.nodes[0]).x - scroll.clientWidth / 2; // partir de la racine
+  }
+
+  // Redessiner à la bonne taille quand la largeur change
+  let lastWidth = 0;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    drawPlot();
+  }).observe(chart);
+
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    reset();
+    const control = running = { stop: false };
+    const started = performance.now();
+    let status = null;
+    const onProgress = ({ nodes, value, bound }) => {
+      if (running !== control || performance.now() - started < 300) return;
+      if (!status) {
+        status = el("p", { className: "muted" });
+        const stop = el("button", { type: "button", className: "secondary" }, "Arrêter");
+        stop.addEventListener("click", () => { control.stop = true; });
+        show(false, el("h2", {}, "Recherche en cours…"), status, el("p", {}, stop));
+        result.setAttribute("aria-busy", "true"); // ne pas annoncer chaque mise à jour
+      }
+      status.textContent = `${nodes} nœuds explorés · meilleure solution : ${value ? decimal(value) : "aucune"} · borne : ${decimal(bound)}`;
+    };
+    const r = await LP.solve(input.value, control, onProgress);
+    if (running !== control) return; // le texte a changé ou une autre recherche a commencé
+    running = null;
+    result.removeAttribute("aria-busy");
+    render(r);
+    renderSensitivity(r);
+    renderChart(r);
+    renderTree(r);
+  });
+  input.addEventListener("input", reset); // une solution affichée correspond toujours au texte
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.target.form.querySelector("[type=submit]").click();
+  });
+  reset();
+</script>
+</body>
+</html>
